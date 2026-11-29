@@ -228,6 +228,7 @@ export default function HomePage() {
                         target="_blank"
                         rel="noreferrer"
                         className="news-card"
+                        data-rank={rank}
                         style={{ order: rank }}
                       >
                         {content}
@@ -236,6 +237,7 @@ export default function HomePage() {
                       <article
                         key={item.id}
                         className="news-card"
+                        data-rank={rank}
                         style={{ order: rank }}
                       >
                         {content}
