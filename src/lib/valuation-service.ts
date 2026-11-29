@@ -14,7 +14,7 @@ export async function validateCompany(companyId:string){
     prisma.companySnapshot.findUnique({ where: { companyId } }), getOperatingPublication(companyId),
   ]);
   const company=companySchema.parse(raw), assumptions=assumptionsSchema.safeParse(saved);
-  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
+  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
   const { subject, peers, multiples, evidence: peerSelection } = await calculatePeerValuation({ ...company, id: companyId });
   const legacy=calcRelativeValuation(subject.marketCap,subject.e0,subject.revenue,subject.bookValue,peers);
   const published = primary.kind === "operating" ? primary.publication : null;

@@ -25,7 +25,7 @@ export async function GET(request: NextRequest, context: Context) {
       getOperatingPublication(companyId),
     ]);
     if (!company) return jsonError("标的不存在", 404);
-    const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
+    const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
     if (primary.kind === "unavailable") return jsonOk({ sensitivity: null, reason: primary.reason });
     let sensitivity: CompanySensitivity;
     if (primary.kind === "operating") {

@@ -34,7 +34,14 @@ export async function POST(req: NextRequest, context: Context) {
   const result = await publishOperatingModel(id.data, operatingReportInput(parsed.data.input), parsed.data.expectedRevision);
   if ("error" in result) {
     if (result.error === "conflict") return jsonError("主估值已更新，请重新加载当前底稿", 409);
+    if (result.error === "nonpositive_terminal_cash_flow") {
+      return jsonError("永续期 FCFF 未达到正向稳态，请复核末期经营利润和再投资后再发布。", 422, "DCF_MODEL_NOT_APPLICABLE");
+    }
+    if (result.error === "nonpositive_equity_value") {
+      return jsonError("当前经营价值扣除净金融负债及少数股东权益后，剩余价值未超过零，请评估偿债压力。", 422, "DCF_MODEL_NOT_APPLICABLE");
+    }
     return result.error === "not_found" ? jsonError("标的不存在", 404) : jsonError("请核对证券代码及三模型勾稽", 422);
   }
   return jsonOk(result);
+
 }

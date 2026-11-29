@@ -9,10 +9,10 @@ import { prisma } from "@/lib/prisma";
 import { getAllCompaniesMerged, getCompanyMerged } from "@/lib/dual-db";
 import { assumptionsSchema, companySchema } from "@/lib/validation";
 import {
-  calcDcf,
   classifyQuadrant,
   diagnoseNarrative,
 } from "@/lib/dcf";
+import { reviewLegacyDcf } from "@/lib/legacy-dcf-review";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,6 +58,8 @@ export async function POST(req: NextRequest) {
     );
   }
   const c = cParsed.data;
+  const reviewed = aParsed.success ? reviewLegacyDcf(aParsed.data, c) : null;
+  if (reviewed && "issue" in reviewed) return jsonError(reviewed.issue, 422, "DCF_MODEL_NOT_APPLICABLE");
 
   // 同代码去重：ticker 唯一，已存在则返回冲突
   const dup = await prisma.company.findUnique({ where: { ticker: c.ticker } });
@@ -90,14 +92,9 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  if (aParsed.success) {
+  if (aParsed.success && reviewed) {
     const a = aParsed.data;
-    const output = calcDcf(a, {
-      currentPrice: c.currentPrice,
-      shares: c.shares,
-      netCash: c.netCash,
-      e0: c.e0,
-    });
+    const { output } = reviewed;
     const snapshotFields = {
       targetPrice: output.forward.adjustedTargetPrice,
       upside: output.forward.adjustedUpside,

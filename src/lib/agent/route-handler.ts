@@ -32,7 +32,7 @@ export async function handleAgentChat(req:NextRequest){
   const ca=companySchema.safeParse(company),aa=assumptionsSchema.safeParse(assumption);
   if(!ca.success)return jsonError("已保存公司档案无效",422);
   const assumptions = aa.success ? aa.data : null;
-  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
+  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
   const operatingInput = primary.kind === "operating" ? await getOperatingRevision(companyId, primary.publication.revision) : null;
   let cfg;try{cfg=resolveLlmConfig(await readLlmDbSettings());}catch{return jsonError("LLM配置地址不受信任",422);}
   if(!cfg)return jsonError(SERVICE_UNAVAILABLE,503,"LLM_UNAVAILABLE");

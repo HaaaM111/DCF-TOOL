@@ -40,6 +40,7 @@ import {
   ValidationGauge,
 } from "@/components/validation-charts";
 import { calcDcf } from "@/lib/dcf";
+import { reviewLegacyDcf } from "@/lib/legacy-dcf-review";
 import type { DcfOutput, MonteCarloResult } from "@/types/dcf";
 import type { calculatePeerValuation } from "@/lib/peer-valuation-service";
 import type { PrimaryValuation } from "@/lib/primary-valuation";
@@ -267,7 +268,7 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
 
   // 用客户端引擎重算（用于三旋钮与敏感性交互）
   const output: DcfOutput | null = useMemo(() => {
-    if (!company?.assumption) return null;
+    if (!company?.assumption || company.primaryValuation.kind === "unavailable") return null;
     try {
       const a = company.assumption;
       return calcDcf(a, {
@@ -287,12 +288,12 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
     if (!sensitivity || company?.primaryValuation.kind !== "legacy" || !company.assumption) return null;
     const saved = company.assumption;
     const a = { ...saved, payoutRate2: knobPayout ?? saved.payoutRate2, exitPe: knobExitPe ?? saved.exitPe, perpetualG: knobG ?? saved.perpetualG };
-    try { return calcDcf(a, {
+    try { const reviewed = reviewLegacyDcf(a, {
       currentPrice: company.currentPrice,
       shares: company.shares,
       netCash: company.netCash,
       e0: company.e0,
-    }); } catch { return null; }
+    }); return "output" in reviewed ? reviewed.output : null; } catch { return null; }
   }, [company, sensitivity, knobPayout, knobExitPe, knobG]);
 
   // 公司画像（规则引擎）—— 必须在 early return 之前调用
@@ -455,7 +456,9 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
           </div>
       </div>
 
-      {primary.kind !== "operating" && <Alert className="mb-4" type="warning" showIcon title={primary.reason} />}
+      {primary.kind !== "operating" && <Alert className="mb-4" type="warning" showIcon title={primary.reason}
+        action={primary.kind === "unavailable" ? <Button size="small"
+          onClick={() => router.push(`/company/${encodeURIComponent(c.ticker)}/models`)}>经营估值</Button> : undefined} />}
 
       <div className={g ? "grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : undefined}>
       {/* 股价 vs DCF 估值趋势图 */}

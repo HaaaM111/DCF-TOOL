@@ -232,9 +232,9 @@ export function calcSensitivityHeatmap(
   b: CompanyBasics,
 ): SensitivityHeatmapCell[] {
   return centeredRateAxis(a.ke, 0.01).flatMap((wacc) => centeredRateAxis(a.perpetualG, 0.005).map((g) => {
-    const valid = wacc > 0 && wacc <= 1 && g > -1 && g < wacc;
+    const valid = a.baseFcf > 0 && a.payoutRate2 > 0 && wacc > 0 && wacc <= 1 && g > -1 && g < wacc;
     const price = valid ? calcForwardDcf({ ...a, ke: wacc, perpetualG: g }, b).adjustedTargetPrice : null;
-    return { wacc, g, targetPrice: price !== null && Number.isFinite(price) ? price : null };
+    return { wacc, g, targetPrice: price !== null && Number.isFinite(price) && price > 0 ? price : null };
   }));
 }
 

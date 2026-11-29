@@ -31,6 +31,7 @@ import type { DcfOutput } from "@/types/dcf";
 import { cashFlowFromReport, type AnnualCashFlow } from "@/lib/annual-cash-flow";
 import type { CompanyData } from "@/lib/data-source";
 import { financialFieldLabels, requiredAutofillFields } from "@/lib/financial-data-quality";
+import { nonpositiveCashFlowReason } from "@/lib/legacy-dcf-review";
 
 const { Text } = Typography;
 
@@ -117,6 +118,7 @@ function ModelEditContent() {
   const [form, setForm] = useState<FormState>(defaults);
   const [loading, setLoading] = useState(false);
   const [calculation, setCalculation] = useState<{ input: FormState; output: DcfOutput } | null>(null);
+  const [calculationIssue, setCalculationIssue] = useState<{ input: FormState; reason: string } | null>(null);
   const [calculatingInput, setCalculatingInput] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
   const [searchOptions, setSearchOptions] = useState<DefaultOptionType[]>([]);
@@ -134,6 +136,8 @@ function ModelEditContent() {
   const latestRequest = useRef(0);
   const { message } = App.useApp();
   const calc = baseFcfReady && calculation?.input === form ? calculation.output : null;
+  const modelIssue = baseFcfReady && form.baseFcf <= 0 ? nonpositiveCashFlowReason
+    : calculationIssue?.input === form ? calculationIssue.reason : null;
   const calcLoading = baseFcfReady && calculatingInput === form;
 
   // 股票搜索防抖
@@ -360,7 +364,7 @@ function ModelEditContent() {
 
   // 实时计算（防抖）
   useEffect(() => {
-    if (!form.ticker || !form.currentPrice || !form.shares || !baseFcfReady) return;
+    if (!form.ticker || !form.currentPrice || !form.shares || !baseFcfReady || form.baseFcf <= 0) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setCalculatingInput(form);
@@ -413,7 +417,12 @@ function ModelEditContent() {
           }),
         });
         const json = await res.json();
-        if (res.ok && !controller.signal.aborted) setCalculation({ input: form, output: json });
+        if (!controller.signal.aborted) {
+          if (res.ok) setCalculation({ input: form, output: json });
+          else if (json.code === "DCF_MODEL_NOT_APPLICABLE") {
+            setCalculationIssue({ input: form, reason: json.error });
+          }
+        }
       } catch {
         /* 忽略计算错误 */
       } finally {
@@ -435,7 +444,7 @@ function ModelEditContent() {
   };
 
   // 保存
-  const handleSave = async () => {
+  const handleSave = async (archiveOnly = false) => {
     if (cashNeedsReview) {
       selectSection("basics");
       message.error("请核验并填写同一期报表的货币资金");
@@ -446,9 +455,14 @@ function ModelEditContent() {
       message.error("标的简称与股票代码为必填");
       return;
     }
-    if (!baseFcfReady) {
+    if (!archiveOnly && !baseFcfReady) {
       selectSection("forecast");
       message.error("请录入或选用已核验的起始现金流");
+      return;
+    }
+    if (!archiveOnly && modelIssue) {
+      selectSection("forecast");
+      message.warning(modelIssue);
       return;
     }
     setSaving(true);
@@ -479,7 +493,7 @@ function ModelEditContent() {
           kd: form.kd,
           taxRate: form.taxRate,
         },
-        assumptions: {
+        assumptions: archiveOnly ? undefined : {
           baseFcf: form.baseFcf,
           g1: form.g1,
           g2: form.g2,
@@ -502,8 +516,8 @@ function ModelEditContent() {
     });
     setSaving(false);
     if (res.ok) {
-      message.success(editId ? "已更新估值模型" : "已新增估值标的");
-      router.push("/valuation/board");
+      message.success(archiveOnly ? "标的已保存，可录入逐年经营预测" : editId ? "已更新估值模型" : "已新增估值标的");
+      router.push(archiveOnly ? `/company/${encodeURIComponent(form.ticker)}/models` : "/valuation/board");
     } else {
       const err = await res.json().catch(() => ({}));
       message.error(err.error ?? "保存失败");
@@ -554,7 +568,9 @@ function ModelEditContent() {
                   setBaseFcfReady(false);
                   setForm(defaults);
                 }}>重置</Button>
-                <Button size="small" type="primary" loading={saving} onClick={handleSave}>保存模型</Button>
+                {!editId && modelIssue && <Button size="small" loading={saving}
+                  onClick={() => void handleSave(true)}>保存标的并进入经营估值</Button>}
+                <Button size="small" type="primary" loading={saving} disabled={!!modelIssue} onClick={() => void handleSave()}>保存模型</Button>
               </div>
             </div>
           )}
@@ -763,6 +779,7 @@ function ModelEditContent() {
                     {evidence && <p className="mt-2 text-xs text-terminal-muted">
                       抓取财报 {evidence.financial.periodEnd} · {evidence.financial.source} ｜ 抓取行情 {evidence.quote.date} · {evidence.quote.source}
                     </p>}
+                    {modelIssue && <Alert className="mt-3" type="warning" showIcon title={modelIssue} />}
                     <Divider>起始现金流口径</Divider>
                     <Row gutter={[12, 12]}>
                       {schemes.map((s) => {

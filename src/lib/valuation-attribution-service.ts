@@ -93,7 +93,7 @@ export async function loadAttributionEvidence(companyId: string): Promise<Valuat
     getOperatingPublication(companyId),
   ]);
   if (!company) return null;
-  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
+  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
   const native = listedCurrency(company.ticker);
   const close = await latestClose(company.ticker, native);
   let quote = close;

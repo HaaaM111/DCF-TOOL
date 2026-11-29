@@ -42,6 +42,8 @@ export async function publishOperatingModel(companyId: string, input: OperatingM
   const revision = createHash("sha256").update(inputVersion).update("\0").update(serialized).digest("hex");
   const scale = { ones: 1, millions: 1e6, hundredMillions: 1e8 }[input.scale];
   if (!result.reconciliation.passed) return { error: "reconciliation" } as const;
+  if (result.terminal.fcff <= 0) return { error: "nonpositive_terminal_cash_flow" } as const;
+  if (result.bridge.equityValue <= 0 || result.prices.reoi <= 0) return { error: "nonpositive_equity_value" } as const;
 
   return prisma.$transaction(async (tx) => {
     const company = await tx.company.findUnique({ where: { id: companyId }, select: { ticker: true } });
