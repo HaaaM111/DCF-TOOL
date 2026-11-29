@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import BrandLogo from "@/components/brand-logo";
+import PasswordInput from "@/components/password-input";
 
 export default function AdminSetupForm({ token }: { token: string }) {
   const router = useRouter();
@@ -41,7 +42,7 @@ export default function AdminSetupForm({ token }: { token: string }) {
         <p className="auth-intro">为管理员账户创建一个至少 10 位的密码。</p>
         <form onSubmit={submit}>
           <label htmlFor="admin-password">新密码</label>
-          <input id="admin-password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
+          <PasswordInput id="admin-password" visibilityLabel="新密码" autoComplete="new-password" required minLength={10} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} />
           {error && <p className="auth-error" role="alert">{error}</p>}
           <button className="auth-submit" type="submit" disabled={busy || !token}>{busy ? "正在设置…" : "设置密码并登录"}<span aria-hidden="true">↗</span></button>
         </form>

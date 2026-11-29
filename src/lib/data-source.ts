@@ -75,9 +75,13 @@ interface CacheEntry<T> {
 
 const QUOTE_TTL_MS = 60 * 1000; // 行情缓存 60s
 const HISTORY_TTL_MS = 60 * 60 * 1000; // 历史行情缓存 1h
+const FINANCIALS_TTL_MS = 30 * 60 * 1000;
+const ANNUAL_CASH_FLOW_TTL_MS = 12 * 60 * 60 * 1000;
 
 const quoteCache = new Map<string, CacheEntry<Resolved<QuoteData>>>();
 const historyCache = new Map<string, CacheEntry<Resolved<HistoryBar[]>>>();
+const financialsCache = new Map<string, CacheEntry<Resolved<FinancialsResult>>>();
+const annualCashFlowCache = new Map<string, CacheEntry<Awaited<ReturnType<typeof loadAnnualCashFlow>>>>();
 // in-flight 合并：key → 进行中的 Promise
 const inflight = new Map<string, Promise<unknown>>();
 
@@ -130,16 +134,16 @@ export async function resolveQuote(ticker: string, options: { dailyCloseOnly?: b
     // 1) 东财（分流主通道，免费）
     if (eastQuoteAvailable(ticker)) {
       try {
-        const snapshot = !options.dailyCloseOnly ? await fetchEastQuote(ticker).catch(() => null) : null;
-        const q = snapshot ? { ...snapshot, kind: "snapshot" as const } : await (async () => {
-          const end = chinaMarketDate(new Date());
-          const start = chinaMarketDate(new Date(Date.now() - 14 * 86_400_000));
-          const rows = await fetchEastPriceHistory(ticker, start, end);
-          const row = rows.filter(({ date, close }) => date >= start && date <= end && close > 0)
-            .sort((a, b) => b.date.localeCompare(a.date))[0];
-          if (!row) throw new Error("东财未返回可验证交易日期的行情");
-          return { ...row, kind: "daily-close" as const };
-        })();
+        const end = chinaMarketDate(new Date());
+        const start = chinaMarketDate(new Date(Date.now() - 14 * 86_400_000));
+        const [snapshot, rows] = await Promise.all([
+          !options.dailyCloseOnly ? fetchEastQuote(ticker).catch(() => null) : null,
+          fetchEastPriceHistory(ticker, start, end).catch(() => []),
+        ]);
+        const row = rows.filter(({ date, close }) => date >= start && date <= end && close > 0)
+          .sort((a, b) => b.date.localeCompare(a.date))[0];
+        if (!snapshot && !row) throw new Error("东财未返回可验证交易日期的行情");
+        const q = snapshot ? { ...snapshot, kind: "snapshot" as const } : { ...row, kind: "daily-close" as const };
         const resolved: Resolved<QuoteData> = {
           source: "eastmoney",
           data: { ticker, close: q.close, volume: q.volume, date: q.date, kind: q.kind },
@@ -201,6 +205,22 @@ export async function resolveQuote(ticker: string, options: { dailyCloseOnly?: b
 // ============================================================
 
 export async function resolveFinancials(
+  ticker: string,
+  options: { includeReportedCash?: boolean } = {},
+): Promise<Resolved<FinancialsResult>> {
+  const cacheKey = `financials:${ticker}:${options.includeReportedCash === false ? "no-cash" : "cash"}`;
+  const cached = getCached(financialsCache, cacheKey);
+  if (cached) return cached.data;
+  return withInflight(cacheKey, async () => {
+    const resolved = await loadFinancials(ticker, options);
+    if (resolved.source !== "mock") {
+      financialsCache.set(cacheKey, { data: resolved, source: resolved.source, expiresAt: Date.now() + FINANCIALS_TTL_MS });
+    }
+    return resolved;
+  });
+}
+
+async function loadFinancials(
   ticker: string,
   options: { includeReportedCash?: boolean } = {},
 ): Promise<Resolved<FinancialsResult>> {
@@ -300,12 +320,22 @@ export async function resolveCompanyData(
 
 export async function resolveAnnualCashFlow(ticker: string) {
   const latest = latestAnnualPeriod();
+  const cacheKey = `annual-fcf:${ticker}:${latest}`;
+  const cached = getCached(annualCashFlowCache, cacheKey);
+  if (cached) return cached.data;
+  const result = await withInflight(cacheKey, () => loadAnnualCashFlow(ticker, latest));
+  if (result.source) {
+    annualCashFlowCache.set(cacheKey, { data: result, source: result.source, expiresAt: Date.now() + ANNUAL_CASH_FLOW_TTL_MS });
+  }
+  return result;
+}
+
+async function loadAnnualCashFlow(ticker: string, latest: string) {
   const year = Number(latest.slice(0, 4));
   const periods = [latest, `${year - 1}-12-31`, `${year - 2}-12-31`];
   const provider = async (read: typeof fetchIfindAnnualCashFlow) =>
     Promise.all(periods.map((periodEnd) => read(ticker, periodEnd).catch(() => ({ periodEnd, cfo: null, capex: null }))));
-  return withInflight(`annual-fcf:${ticker}:${latest}`, async () => {
-    const options = [];
+  const options = [];
     if (hasIfindCredentials()) {
       const reports = await provider(fetchIfindAnnualCashFlow);
       const median = threeYearCashFlowMedian(reports, latest);
@@ -320,7 +350,6 @@ export async function resolveAnnualCashFlow(ticker: string) {
     const count = (reports: AnnualCashFlow[]) => reports.filter((row) => cashFlowFromReport(row) !== null).length;
     return options.sort((a, b) => count(b.reports) - count(a.reports))[0]
       ?? { reports: [], median: null, source: null };
-  });
 }
 
 // ============================================================

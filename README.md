@@ -14,6 +14,9 @@
 - **经营估值**：版本化经营模型、情景假设、敏感性矩阵与已发布估值基准
 - **实时行情**：页面可见时每 60 秒刷新报价，展示行情时间与来源；实时接口不可用时回退至已核验日线收盘价
 - **公告智能体**：按需抓取巨潮公告 → 规则分类 → LLM 生成预期差信号与假设修正建议（只出信号，不改假设）
+- **实时资讯**：合并东方财富与新浪快讯，按来源轮换展示；共享请求、短期缓存与失败退避降低重复抓取，上游异常时保留旧快照
+- **智能体工作台**：OpenCode 风格对话界面，支持工具调用状态与按账号隔离的模型配置
+- **交互与主题**：左侧悬浮导航、完整按钮点击反馈、深浅主题与桌面/移动端适配
 - **数据源**：同花顺 iFinD 真实行情与财务数据，东财与腾讯免费接口分流兜底；Mock 数据仅用于明确标注的开发场景
 
 ## 快速开始
@@ -27,6 +30,8 @@ npm run db:generate
 
 # 2. 配置环境变量
 #    .env.local 填入 iFinD refresh_token（可选，不填则使用 Mock 数据）
+#    本地管理员凭据独立于用户数据库：ADMIN_USERNAME=admin
+#    ADMIN_PASSWORD 至少 10 位，ADMIN_SESSION_SECRET 使用随机长字符串
 #    首次使用先初始化种子数据（会通过 iFinD 拉取真实财务数据）
 npx tsx prisma/seed.ts
 
@@ -46,14 +51,17 @@ npm run dev
 | --- | --- | --- |
 | `DATABASE_URL` | 用户库 SQLite 路径（建议相对路径 `file:./prisma/user.db`） | `.env` / `.env.production` |
 | `BASELINE_DATABASE_URL` | 基准库 SQLite 路径（运行时带 `mode=ro`） | `.env` / `.env.production` |
-| `APP_ACCESS_PASSWORD` | 首个管理员初始化密码；日常账号使用邮箱注册与登录 | 部署环境变量 |
+| `ADMIN_USERNAME` | 本地管理员登录名，默认 `admin`，不依赖用户数据库 | `.env.local` |
+| `ADMIN_PASSWORD` | 本地管理员密码，至少 10 位 | `.env.local` |
+| `ADMIN_SESSION_SECRET` | 管理员签名会话密钥，请使用随机长字符串 | `.env.local` |
 | `ALLOW_INSECURE_COOKIE` | 仅本地 HTTP 预览可设为 `true`；生产必须保持 HTTPS | `.env.local` |
 | `IFIND_REFRESH_TOKEN` | 同花顺 iFinD refresh_token（**切勿提交**） | `.env.local` |
 | `IFIND_BASE_URL` / `IFIND_TOKEN_PATH` | iFinD 接口地址与 token 路径 | `.env` |
 | `DEEPSEEK_API_KEY` | DeepSeek API Key，用于 AI 归因 / 公告信号（可选） | `.env.local` |
 | `LLM_*` | 通用 OpenAI 兼容配置（baseUrl/model/key），优先级高于旧 `DEEPSEEK_*` 变量 | `.env.local` |
 | `CORS_ORIGIN` | CORS 白名单（多域名逗号分隔） | `.env` / `.env.production` |
-| `RATE_LIMIT_PER_MINUTE` | API 速率限制（次/分钟/IP） | `.env` |
+| `RATE_LIMIT_PER_MINUTE` | API 速率限制（次/分钟/登录账户；课堂同局域网演示可调高） | `.env` |
+| `HEALTHCHECK_USERNAME` | Windows 发布健康检查的登录用户名，需与 `HEALTHCHECK_PASSWORD` 同时设置 | 私有部署配置 |
 | `MAX_IMPORT_BYTES` | 导入文件大小上限 | `.env` |
 | `VERIFY_CALCULATION` | 计算校验开关 | `.env` |
 
@@ -68,10 +76,11 @@ npm run dev
 
 ### 账号与数据隔离
 
-- `/` 是公开介绍页；注册、登录后进入 `/home`。`/dashboard`、`/valuation/*`、`/company/*`、`/settings`、`/agent`、`/announcements` 等终端页面与数据 API 都要求有效登录会话。
+- `/` 是公开介绍页；注册、登录后进入 `/home`。`/dashboard` 会跳转到 `/home`，其余终端页面与数据 API 都要求有效登录会话。
+- 登录和注册仅使用用户名与密码，不要求邮箱；用户名统一转为小写，`admin` 为独立管理员保留名。
 - 每个账号首次注册时会从只读基准库创建一份独立公司清单。公司修改、研究记录及智能体 API 配置按账号隔离。
 - 旧版数据库中的无账号归属记录会继续保留，但不会自动显示给新账号或被转交给第一个注册者。
-- 登录使用 SQLite 持久化会话、HttpOnly Cookie 与 scrypt 密码哈希；生产部署需使用 HTTPS。
+- 登录使用 SQLite 持久化会话、HttpOnly Cookie 与 scrypt 密码哈希；生产部署需使用 HTTPS。本地管理员使用独立环境变量与签名会话，不依赖用户数据库。
 
 基准库只读采用三层保护：文件只读属性（`attrib +R`）→ SQLite `mode=ro` 连接 → Web 写接口全部返回 403。
 

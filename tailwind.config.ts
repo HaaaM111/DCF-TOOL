@@ -42,10 +42,10 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", "system-ui", "sans-serif"],
-        mono: ["var(--font-terminal-mono)", "ui-monospace", "Cascadia Mono", "Consolas", "monospace"],
+        mono: ["JetBrains Mono", "SF Mono", "Cascadia Code", "Consolas", "Courier New", "monospace"],
       },
       borderRadius: {
-        md: "6px",
+        md: "5px",
         inst: "5px",
       },
     },

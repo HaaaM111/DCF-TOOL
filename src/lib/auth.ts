@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { promisify } from "node:util";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isAdminSessionToken } from "@/lib/admin-auth";
 
 const scrypt = promisify(scryptCallback);
 export const SESSION_COOKIE = "vi_session";
@@ -41,10 +42,13 @@ export async function getSessionUser(req: NextRequest) {
 }
 
 export async function getSessionUserFromToken(token: string | undefined) {
+  if (isAdminSessionToken(token)) {
+    return { id: "local-admin", username: "admin", role: "admin" };
+  }
   if (!token || token.length > 128) return null;
   const session = await prisma.session.findUnique({
     where: { tokenHash: tokenDigest(token) },
-    select: { user: { select: { id: true, email: true, role: true } }, expiresAt: true },
+    select: { user: { select: { id: true, username: true, role: true } }, expiresAt: true },
   });
   if (!session) return null;
   if (session.expiresAt.getTime() <= Date.now()) {
@@ -93,6 +97,16 @@ export function isAdministrator(req: NextRequest) {
 
 export function companyAccessWhere(req: NextRequest, companyId: string) {
   return { id: companyId, ...(isAdministrator(req) ? {} : { userId: getAuthenticatedUserId(req) }) };
+}
+
+export function getCompanyOwnerId(req: NextRequest) {
+  return isAdministrator(req) ? null : getAuthenticatedUserId(req);
+}
+
+export function companyTickerWhere(req: NextRequest, ticker?: string) {
+  return isAdministrator(req)
+    ? ticker ? { ticker } : {}
+    : { userId: getAuthenticatedUserId(req), ...(ticker ? { ticker } : {}) };
 }
 
 export function attachAuthenticatedUser(req: NextRequest, user: { id: string; role: string }) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useId, useMemo } from "react";
+import { useTheme } from "@/app/providers";
 
 export interface QuadrantCompany {
   id: string;
@@ -9,6 +10,7 @@ export interface QuadrantCompany {
   currentPrice: number;
   targetPrice: number;
   upside: number;
+  originalUpside?: number;
   impliedCagr: number;
   quadrant: string;
   marketCap?: number;
@@ -81,6 +83,23 @@ interface Point {
 }
 
 function useChartColors() {
+  const { mode } = useTheme();
+  if (mode === "dark") return {
+    dark: true,
+    text: "#c8c8c8",
+    muted: "#a0a0a0",
+    line: "#2e3033",
+    strong: "#ededed",
+    deep: "#a2bcff",
+    up: "#7aa88b",
+    down: "#df907e",
+    red: "#df907e",
+    paper: "#202122",
+    greenArea: "rgba(122,168,139,0.08)",
+    redArea: "rgba(223,144,126,0.08)",
+    upText: "#7aa88b",
+    downText: "#df907e",
+  };
   return {
     dark: false,
     text: "#37332e",
@@ -98,6 +117,11 @@ function useChartColors() {
     upText: "#3f6b4f",
     downText: "#96402a",
   };
+}
+
+function companyUpside(company: QuadrantCompany) {
+  if (Number.isFinite(company.upside)) return company.upside;
+  return Number.isFinite(company.originalUpside) ? company.originalUpside! : Number.NaN;
 }
 
 function median(values: number[]) {
@@ -203,7 +227,7 @@ export const WatchlistQuadrant = memo(function WatchlistQuadrant({
       companies.filter(
         (company) =>
           Number.isFinite(config.xValue(company)) &&
-          Number.isFinite(company.upside) &&
+          Number.isFinite(companyUpside(company)) &&
           Number.isFinite(company.impliedCagr) &&
           Number.isFinite(company.targetPrice),
       ),
@@ -216,7 +240,7 @@ export const WatchlistQuadrant = memo(function WatchlistQuadrant({
     const height = 390;
     const plot = { left: 76, right: 696, top: 24, bottom: 326 };
     const xs = validCompanies.map((company) => config.xValue(company));
-    const ys = validCompanies.map((company) => company.upside);
+    const ys = validCompanies.map(companyUpside);
     const splitX = median(xs);
     const xDomain = paddedDomain([...xs, splitX], view === "marketCap" ? 0.35 : 5);
     const yDomain = compressedDomain(ys.map(compressUpside));
@@ -286,15 +310,18 @@ export const WatchlistQuadrant = memo(function WatchlistQuadrant({
 
       {validCompanies.map((company) => {
         const cx = x(config.xValue(company));
-        const cy = y(company.upside);
+        const upside = companyUpside(company);
+        const cy = y(upside);
         const selected = company.id === selectedId;
+        const labelOnLeft = cx > (plot.left + plot.right) / 2;
+        const labelBelow = cy < plot.top + 42;
         const xDetail =
           view === "marketCap"
             ? `总市值 ${compactMarketCap(company.marketCap ?? 0)}`
             : view === "price"
               ? `最新市价 ¥${company.currentPrice.toFixed(2)}`
               : `隐含 CAGR ${company.impliedCagr.toFixed(1)}%`;
-        const tooltip = `${company.name} ${company.ticker}\n${xDetail}\n潜在空间 ${company.upside.toFixed(1)}%\n目标价 ¥${company.targetPrice.toFixed(2)}\n${company.quadrant || "尚未生成象限诊断"}`;
+        const tooltip = `${company.name} ${company.ticker}\n${xDetail}\n潜在空间 ${upside.toFixed(1)}%\n目标价 ¥${company.targetPrice.toFixed(2)}\n${company.quadrant || "尚未生成象限诊断"}`;
         return (
           <g
             key={company.id}
@@ -311,13 +338,20 @@ export const WatchlistQuadrant = memo(function WatchlistQuadrant({
               cx={cx}
               cy={cy}
               r={selected ? 8 : 5.5}
-              fill={company.upside >= 0 ? colors.up : colors.down}
+              fill={upside >= 0 ? colors.up : colors.down}
               stroke={selected ? colors.deep : colors.paper}
               strokeWidth={selected ? 3 : 1}
               opacity={selectedId && !selected ? 0.58 : 0.96}
             />
             {selected && (
-              <text x={cx} y={cy - 15} textAnchor="middle" fill={colors.text} fontSize="12" fontWeight="600">
+              <text
+                x={cx + (labelOnLeft ? -13 : 13)}
+                y={cy + (labelBelow ? 27 : -15)}
+                textAnchor={labelOnLeft ? "end" : "start"}
+                fill={colors.text}
+                fontSize="12"
+                fontWeight="600"
+              >
                 {company.name}
               </text>
             )}

@@ -171,7 +171,7 @@ export default function ValuationAttributionPanel({ companyId }: { companyId: st
         loading={running} disabled={!data.configured || !availableAttributionTopics(data.evidence).length}
         onClick={() => void run()}>{analysis ? "重新生成" : "生成归因"}</Button>}>
         {!data.configured && <Alert type="info" showIcon title="模型服务尚未配置"
-          description={<Link className="text-terminal-link" href="/agent">前往智能体对话配置模型</Link>} />}
+          description={<Link className="text-terminal-link" href="/agent">前往智能体配置模型</Link>} />}
         {running && <div className="agent-tool-status" role="status"><i />正在分析估值与股价差异…</div>}
         {analysisError && <Alert className="mt-2" type="warning" showIcon title={analysisError}
           description={analysis ? "下方仍显示上次成功生成的归因。" : undefined} />}

@@ -5,7 +5,7 @@
  * ------------------------------------------------------------------
  * 工作流：选择标的 → 「拉取公告」拉取候选（不入库）→ 勾选 → 「存储选中」正式入库
  *        已入库公告可勾选「删除选中」（关联信号级联删除）。
- * 预期差分析在「智能体对话」页完成；信号入库后在本页展示。
+ * 预期差分析在「智能体」页完成；信号入库后在本页展示。
  */
 import { useEffect, useState, useCallback } from "react";
 import {
@@ -398,7 +398,7 @@ export default function AnnouncementsPage() {
     if (!r.signals.length) {
       return (
         <div className="py-2 text-terminal-muted text-sm">
-          该公告尚未在智能体中分析。前往「智能体对话」页要求分析即可生成预期差信号。
+          该公告尚未在智能体中分析。前往「智能体」页要求分析即可生成预期差信号。
         </div>
       );
     }
@@ -484,7 +484,7 @@ export default function AnnouncementsPage() {
     <div className="min-w-0">
       <AppHeader
         title="公告中心"
-        subtitle="拉取候选 → 勾选存储入库 · 预期差分析在「智能体对话」页完成"
+        subtitle="拉取候选 → 勾选存储入库 · 预期差分析在「智能体」页完成"
         actions={
           <Button
             icon={<RobotOutlined />}

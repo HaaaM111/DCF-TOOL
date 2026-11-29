@@ -11,7 +11,7 @@ import {
   UserOutlined,
 } from "@ant-design/icons";
 
-type SessionUser = { email: string; role: string };
+type SessionUser = { username: string; role: string };
 
 export default function AccountMenu({
   terminal = false,
@@ -64,13 +64,13 @@ export default function AccountMenu({
     <button
       type="button"
       aria-label="账户菜单"
-      title={user?.email}
+      title={user?.username}
       className={showLabel ? undefined : className}
     >
       <UserOutlined aria-hidden="true" />{showLabel && <span>账户</span>}
     </button>
   ) : (
-    <Button icon={<UserOutlined />} aria-label="账户菜单" title={user?.email}>
+    <Button icon={<UserOutlined />} aria-label="账户菜单" title={user?.username}>
       账户
     </Button>
   );

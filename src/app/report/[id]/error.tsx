@@ -40,7 +40,7 @@ export default function ReportError({
               className="auth-submit"
               style={{ flex: 1, background: "transparent", color: "var(--ink)", border: "1px solid var(--line-strong)" }}
             >
-              <Link href="/dashboard" style={{ color: "inherit", textDecoration: "none" }}>
+              <Link href="/valuation/board" style={{ color: "inherit", textDecoration: "none" }}>
                 返回看板
               </Link>
             </button>

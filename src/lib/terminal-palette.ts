@@ -1,15 +1,14 @@
-/** Palette shared by Ant Design and ECharts; semantic CSS tokens mirror these values. */
 export const terminalPalette = {
   light: {
-    canvas: "#f4f1eb", panel: "#fdfbf7", field: "#faf8f3", hover: "#ebe7de",
-    stripe: "#f6f2eb", line: "#ded8cd", ink: "#252621", muted: "#655f56", divider: "#8c8579",
-    accent: "#292a25", accentHover: "#46483e", onAccent: "#ffffff", link: "#36624d",
-    positive: "#38694f", negative: "#a34b3a", warning: "#8a5b29", chartUp: "#eaf0e9", chartDown: "#f6ede8",
+    canvas: "#e2dedb", panel: "#ece7e1", field: "#e2dedb", hover: "#d8d2cb",
+    stripe: "#e8e2dc", line: "#cdc6be", ink: "#1d1d1b", muted: "#6b655e", divider: "#b6aea3",
+    accent: "#1d1d1b", accentHover: "#000000", onAccent: "#e2dedb", link: "#1d1d1b",
+    positive: "#3f6b4f", negative: "#b0452b", warning: "#c03f13", chartUp: "#d9d2c9", chartDown: "#e2dedb",
   },
   dark: {
-    canvas: "#171914", panel: "#21241e", field: "#1a1c17", hover: "#2f3329",
-    stripe: "#252821", line: "#3c4135", ink: "#eeeee5", muted: "#b4baa9", divider: "#7b826f",
-    accent: "#b7cab4", accentHover: "#d0ddcb", onAccent: "#172019", link: "#aac6ad",
-    positive: "#9cbea5", negative: "#e69985", warning: "#dfbc83", chartUp: "#232e25", chartDown: "#302622",
+    canvas: "#191a1b", panel: "#202122", field: "#1d1e1f", hover: "#27292c",
+    stripe: "#232425", line: "#2e3033", ink: "#ededed", muted: "#a0a0a0", divider: "#3a3d42",
+    accent: "#a2bcff", accentHover: "#7698fd", onAccent: "#191a1b", link: "#a2bcff",
+    positive: "#7aa88b", negative: "#df907e", warning: "#d6ae72", chartUp: "#292d36", chartDown: "#202122",
   },
 } as const;

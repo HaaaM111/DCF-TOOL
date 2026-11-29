@@ -7,6 +7,8 @@ let guardRequest: typeof import("../src/lib/api").guardRequest;
 let validateApiRequest: typeof import("../src/lib/request-schema").validateApiRequest;
 let attachAuthenticatedUser: typeof import("../src/lib/auth").attachAuthenticatedUser;
 let companyAccessWhere: typeof import("../src/lib/auth").companyAccessWhere;
+let companyTickerWhere: typeof import("../src/lib/auth").companyTickerWhere;
+let getCompanyOwnerId: typeof import("../src/lib/auth").getCompanyOwnerId;
 let hashPassword: typeof import("../src/lib/auth").hashPassword;
 let isAdministrator: typeof import("../src/lib/auth").isAdministrator;
 let isSameOriginRequest: typeof import("../src/lib/auth").isSameOriginRequest;
@@ -24,6 +26,8 @@ before(async () => {
   ({
     attachAuthenticatedUser,
     companyAccessWhere,
+    companyTickerWhere,
+    getCompanyOwnerId,
     hashPassword,
     isAdministrator,
     isSameOriginRequest,
@@ -82,11 +86,15 @@ test("company access is scoped to the account except for administrators", () => 
   attachAuthenticatedUser(request, { id: "user-1", role: "user" });
   assert.deepEqual(companyAccessWhere(request, "c1"), { id: "c1", userId: "user-1" });
   assert.equal(isAdministrator(request), false);
+  assert.equal(getCompanyOwnerId(request), "user-1");
+  assert.deepEqual(companyTickerWhere(request, "600104.SH"), { userId: "user-1", ticker: "600104.SH" });
 
   const adminRequest = new NextRequest("https://localhost:3000/api/companies/c1");
-  attachAuthenticatedUser(adminRequest, { id: "admin-1", role: "admin" });
+  attachAuthenticatedUser(adminRequest, { id: "local-admin", role: "admin" });
   assert.deepEqual(companyAccessWhere(adminRequest, "c1"), { id: "c1" });
   assert.equal(isAdministrator(adminRequest), true);
+  assert.equal(getCompanyOwnerId(adminRequest), null);
+  assert.deepEqual(companyTickerWhere(adminRequest, "600104.SH"), { ticker: "600104.SH" });
 });
 
 test("same-origin checks reject cross-site mutations", () => {

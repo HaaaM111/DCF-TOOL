@@ -245,7 +245,7 @@ async function recomputeAll() {
 async function main() {
   const admin = await prisma.user.findFirst({ where: { role: "admin" }, orderBy: { createdAt: "asc" } });
   if (!admin) throw new Error("未找到管理员账号，终止");
-  log(`账号：${admin.email} (${admin.id})`);
+  log(`账号：${admin.username} (${admin.id})`);
   await mergeLegacyCompanies(admin.id);
   await recomputeAll();
   const remaining = await prisma.company.count();

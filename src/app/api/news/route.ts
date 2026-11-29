@@ -1,106 +1,77 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { z } from "zod";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
+import {
+  createMarketNewsReader,
+  MARKET_NEWS_SOURCES,
+  mergeMarketNews,
+  parseMarketNews,
+  parseSinaMarketNews,
+} from "@/lib/market-news";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const newsResponseSchema = z.object({
-  data: z
-    .object({
-      list: z
-        .array(
-          z.object({
-            code: z.string().optional(),
-            title: z.string(),
-            summary: z.string().optional(),
-            showTime: z.string(),
-            mediaName: z.string().optional(),
-            uniqueUrl: z.string().optional(),
-            url: z.string().optional(),
-          }),
-        )
-        .optional(),
-    })
-    .nullable()
-    .optional(),
+async function fetchNews(url: string | URL, referer: string) {
+  const response = await fetch(url, {
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+    headers: { Accept: "application/json", Referer: referer },
+  });
+  if (!response.ok) throw new Error(`资讯源返回 HTTP ${response.status}`);
+  return response.json();
+}
+
+const readEastmoney = createMarketNewsReader(async () => {
+  const url = new URL("https://np-weblist.eastmoney.com/comm/web/getFastNewsList");
+  url.search = new URLSearchParams({
+    client: "web",
+    biz: "web_724",
+    fastColumn: "102",
+    sortEnd: "",
+    pageSize: "35",
+    req_trace: randomUUID(),
+  }).toString();
+  return parseMarketNews(await fetchNews(url, MARKET_NEWS_SOURCES.eastmoney.url), Date.now());
 });
 
-function safeNewsUrl(raw: string | undefined) {
-  if (!raw) return "";
-  try {
-    const url = new URL(raw);
-    if (!["http:", "https:"].includes(url.protocol)) return "";
-    if (!/(^|\.)eastmoney\.com$/i.test(url.hostname)) return "";
-    url.protocol = "https:";
-    return url.toString();
-  } catch {
-    return "";
-  }
-}
+const readSina = createMarketNewsReader(async () => parseSinaMarketNews(await fetchNews(
+  "https://zhibo.sina.com.cn/api/zhibo/feed?zhibo_id=152&page=1&page_size=35&type=0",
+  MARKET_NEWS_SOURCES.sina.url,
+), Date.now()));
+
+const beijingTime = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
 
 export async function GET(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const feeds = (await Promise.all([readEastmoney(), readSina()])).filter((feed) => feed !== undefined);
+  if (!feeds.length) return jsonError("实时资讯暂时不可用，请稍后重试", 503, "NEWS_UNAVAILABLE");
 
-  try {
-    const params = new URLSearchParams({
-      client: "web",
-      biz: "web_news_col",
-      column: "345",
-      order: "1",
-      needInteractData: "0",
-      page_index: "1",
-      page_size: "20",
-      req_trace: randomUUID(),
-    });
-    const res = await fetch(
-      `https://np-listapi.eastmoney.com/comm/web/getNewsByColumns?${params}`,
-      {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-          Referer: "https://finance.eastmoney.com/",
-        },
-        cache: "no-store",
-        signal: controller.signal,
-      },
-    );
-    if (!res.ok) throw new Error(`资讯源返回 HTTP ${res.status}`);
-
-    const parsed = newsResponseSchema.safeParse(await res.json());
-    if (!parsed.success) throw new Error("资讯源响应格式已变化");
-
-    const news = (parsed.data.data?.list ?? [])
-      .filter((item) => item.title.trim() && item.showTime)
-      .slice(0, 16)
-      .map((item, index) => ({
-        id: item.code ?? `${item.showTime}-${index}`,
-        title: item.title.trim(),
-        summary: item.summary?.trim() ?? "",
-        source: item.mediaName?.trim() || "东方财富",
-        publishedAt: item.showTime,
-        url: safeNewsUrl(item.uniqueUrl ?? item.url),
-      }));
-
-    return jsonOk({
-      news,
-      source: "东方财富",
-      fetchedAt: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error(
-      "[news] 实时资讯获取失败:",
-      error instanceof Error ? error.message : error,
-    );
-    return jsonError("实时资讯暂时不可用，请稍后重试", 503, "NEWS_UNAVAILABLE");
-  } finally {
-    clearTimeout(timeout);
-  }
+  const items = mergeMarketNews(feeds.map((feed) => feed.items));
+  return jsonOk({
+    news: items.slice(0, 16).map((item) => ({
+      id: item.id,
+      title: item.title,
+      summary: item.summary ?? "",
+      source: MARKET_NEWS_SOURCES[item.source].label,
+      publishedAt: beijingTime.format(new Date(item.publishAt)),
+      url: item.url,
+    })),
+    source: [...new Set(items.map((item) => MARKET_NEWS_SOURCES[item.source].label))].join("、"),
+    fetchedAt: feeds.map((feed) => feed.updatedAt).sort().at(-1),
+    stale: feeds.every((feed) => feed.stale),
+  });
 }
 
 export async function OPTIONS(req: NextRequest) {

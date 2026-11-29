@@ -55,7 +55,7 @@ model Company {
 
 model User {
   id           String    @id @default(cuid())
-  email        String    @unique
+  username      String    @unique
   passwordHash String
   role         String    @default("user")
   setupTokenHash String? @unique

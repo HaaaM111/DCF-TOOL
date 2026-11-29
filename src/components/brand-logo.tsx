@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import Link from "next/link";
 
 const WORD = "ValueInsight";
@@ -32,10 +32,14 @@ export default function BrandLogo({
   className = "navbar-brand",
   href = "/home",
   label = "ValueInsight 首页",
+  ariaExpanded,
+  onClick,
 }: {
   className?: string;
   href?: string;
   label?: string;
+  ariaExpanded?: boolean;
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const [compact, setCompact] = useState(false);
 
@@ -61,7 +65,9 @@ export default function BrandLogo({
       className={className}
       href={href}
       aria-label={compact ? "IV · Intrinsic Value" : label}
+      aria-expanded={ariaExpanded}
       data-compact={compact ? "true" : "false"}
+      onClick={onClick}
     >
       <span className="brand-slot">
         <span className="brand-word" aria-hidden="true">
