@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import localFont from "next/font/local";
-const mono=localFont({src:"./fonts/GeistMonoVF.woff",variable:"--font-terminal-mono",display:"swap"});
 import Providers from "./providers";
 
 export const metadata: Metadata = {
@@ -15,7 +13,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-CN" className={mono.variable} suppressHydrationWarning>
+    <html lang="zh-CN" suppressHydrationWarning>
       <body>
         <Providers>{children}</Providers>
       </body>

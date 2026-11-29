@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import type { Assumption, CompanySnapshot } from "@/generated/prisma/client";
 import { activeOperatingKey, getOperatingPublication, parseOperatingPublication } from "./operating-model-store";
 import { selectPrimaryValuation, type OperatingPublication } from "./primary-valuation";
 
@@ -17,11 +18,12 @@ type CompanyRow = {
 export async function mergeCompanySnapshot(
   company: CompanyRow,
   knownPublication?: OperatingPublication | null,
+  details?: { assumption: Assumption | null; snapshot: CompanySnapshot | null },
 ): Promise<Record<string, unknown>> {
   const [assumption, snapshot, publication] = await Promise.all([
-    prisma.assumption.findUnique({ where: { companyId: company.id } }),
-    prisma.companySnapshot.findUnique({ where: { companyId: company.id } }),
-    knownPublication === undefined ? getOperatingPublication(company.id) : knownPublication,
+    details ? Promise.resolve(details.assumption) : prisma.assumption.findUnique({ where: { companyId: company.id } }),
+    details ? Promise.resolve(details.snapshot) : prisma.companySnapshot.findUnique({ where: { companyId: company.id } }),
+    knownPublication === undefined ? getOperatingPublication(company.id) : Promise.resolve(knownPublication),
   ]);
 
   const out: Record<string, unknown> = { ...company };
@@ -77,7 +79,18 @@ export async function getAllCompaniesMerged(userId?: string, isAdmin = false) {
   });
   const active = await prisma.appSetting.findMany({ where: { key: { startsWith: activeOperatingKey("") } } });
   const publications = new Map(active.map(({ key, value }) => [key, parseOperatingPublication(value)]));
-  return Promise.all(companies.map((c) => mergeCompanySnapshot(c, publications.get(activeOperatingKey(c.id)) ?? null)));
+  const ids = companies.map((company) => company.id);
+  const [assumptions, snapshots] = await Promise.all([
+    prisma.assumption.findMany({ where: { companyId: { in: ids } } }),
+    prisma.companySnapshot.findMany({ where: { companyId: { in: ids } } }),
+  ]);
+  const assumptionsById = new Map(assumptions.map((row) => [row.companyId, row]));
+  const snapshotsById = new Map(snapshots.map((row) => [row.companyId, row]));
+  return Promise.all(companies.map((c) => mergeCompanySnapshot(
+    c,
+    publications.get(activeOperatingKey(c.id)) ?? null,
+    { assumption: assumptionsById.get(c.id) ?? null, snapshot: snapshotsById.get(c.id) ?? null },
+  )));
 }
 
 /** 单个标的（含快照、假设、时间线），供模型编辑/报告页使用；传 userId 时校验归属 */

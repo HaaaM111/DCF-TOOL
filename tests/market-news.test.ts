@@ -4,7 +4,7 @@ import { createMarketNewsReader, marketNewsBatch, mergeMarketNews, parseMarketNe
 
 const date = Date.parse("2026-11-20T09:00:00Z");
 const input = (code: string, title: string, showTime: string) => ({ code, title, showTime });
-const sample = input("202611203936156662", "样本市场快讯", "2026-11-20 16:59:10");
+const sample = { ...input("202611203936156662", "样本市场快讯", "2026-11-20 16:59:10"), summary: "样本摘要" };
 
 test("market news accepts Beijing timestamps, orders and deduplicates headlines, and rejects invalid records", () => {
   const feed = parseMarketNews({ data: { fastNewsList: [
@@ -17,7 +17,7 @@ test("market news accepts Beijing timestamps, orders and deduplicates headlines,
     input("202611203936156666", "较早快讯", "2026-11-20 16:57:00"),
   ] } }, date);
   assert.equal(feed.length, 2);
-  assert.deepEqual(feed[0], { id: `eastmoney:${sample.code}`, source: "eastmoney", title: sample.title, publishAt: "2026-11-20T08:59:10.000Z",
+  assert.deepEqual(feed[0], { id: `eastmoney:${sample.code}`, source: "eastmoney", title: sample.title, summary: sample.summary, publishAt: "2026-11-20T08:59:10.000Z",
     url: "https://finance.eastmoney.com/a/202611203936156662.html" });
 });
 
@@ -28,6 +28,7 @@ test("Sina uses the headline rather than the body and rejects untrusted article 
   ];
   const news = parseSinaMarketNews({ result: { data: { feed: { list } } } }, date);
   assert.deepEqual(news.map(({ title }) => title), ["市场快讯", "市场另有变动"]);
+  assert.equal(news[0].summary, "正文不显示。");
   assert.equal(news[0].url, list[0].docurl);
   assert.equal(news[1].url, "https://finance.sina.com.cn/7x24/?id=456");
 });

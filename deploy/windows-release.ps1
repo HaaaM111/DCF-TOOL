@@ -143,7 +143,7 @@ const { parseEnv } = require('node:util');
 const env = parseEnv(fs.readFileSync('.env.local', 'utf8'));
 const expected = JSON.parse(fs.readFileSync('deployment-state/database-counts.json', 'utf8'));
 const baseUrl = 'http://127.0.0.1:3000';
-const healthEmail = (env.HEALTHCHECK_EMAIL ?? '').trim();
+const healthUsername = (env.HEALTHCHECK_USERNAME ?? '').trim();
 const healthPassword = env.HEALTHCHECK_PASSWORD ?? '';
 let headers = {};
 let authenticated = false;
@@ -154,15 +154,15 @@ let newsSources = [];
 let checkedValuation = false;
 (async () => {
   try {
-    if (Boolean(healthEmail) !== Boolean(healthPassword)) throw Error('Health check credentials are incomplete');
-    if (healthEmail) {
+    if (Boolean(healthUsername) !== Boolean(healthPassword)) throw Error('Health check credentials are incomplete');
+    if (healthUsername) {
       let login;
       for (let attempt = 0; attempt < 30; attempt++) {
         try {
           login = await fetch(baseUrl + '/api/auth/sign-in', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: healthEmail, password: healthPassword }),
+            body: JSON.stringify({ username: healthUsername, password: healthPassword }),
             signal: AbortSignal.timeout(2000),
           });
           if (login.ok) break;

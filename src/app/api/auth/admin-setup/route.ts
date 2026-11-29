@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   const tokenHash = createHash("sha256").update(parsed.data.token).digest("hex");
   const user = await prisma.user.findFirst({
     where: { setupTokenHash: tokenHash, setupTokenExpiresAt: { gt: new Date() } },
-    select: { id: true, email: true, role: true },
+    select: { id: true, username: true, role: true },
   });
   if (!user || user.role !== "admin") return NextResponse.json({ error: "初始化链接已失效，请联系管理员重新生成" }, { status: 410 });
 

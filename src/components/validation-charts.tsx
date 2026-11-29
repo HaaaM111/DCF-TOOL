@@ -1,16 +1,20 @@
 "use client";
 
 import ReactECharts from "@/components/terminal-chart";
+import { useTheme } from "@/app/providers";
+import { terminalPalette } from "@/lib/terminal-palette";
 import type { SensitivityHeatmapCell } from "@/lib/valuation-validation";
 
 export function PeerCompareChart({ methods }: {
   methods: { name: string; count: number; current: number | null; mean: number | null; median: number | null }[];
 }) {
+  const { mode } = useTheme();
+  const palette = terminalPalette[mode];
   const comparable = ["P/E", "P/B", "P/S"].map((name) => methods.find((method) => method.name === name));
   const series = [
-    { name: "本公司", key: "current", color: "#3b82f6" },
-    { name: "同行中位数", key: "median", color: "#10b981" },
-    { name: "同行均值", key: "mean", color: "#94a3b8" },
+    { name: "本公司", key: "current", color: palette.link },
+    { name: "同行中位数", key: "median", color: palette.positive },
+    { name: "同行均值", key: "mean", color: palette.muted },
   ] as const;
   const option = {
     tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
@@ -54,10 +58,10 @@ export function ValidationGauge({
     <div className="space-y-4">
       <div>
         <div className="flex justify-between text-sm mb-1">
-          <span style={{ color: "#3b82f6" }}>DCF 绝对估值</span>
-          <span style={{ color: "#3b82f6", fontWeight: 600 }}>{absoluteValue.toFixed(1)} 亿</span>
+          <span style={{ color: "var(--terminal-link)" }}>DCF 绝对估值</span>
+          <span style={{ color: "var(--terminal-link)", fontWeight: 600 }}>{absoluteValue.toFixed(1)} 亿</span>
         </div>
-        <div style={{ height: 22, background: "#f1f5f9", borderRadius: 11, overflow: "hidden" }}>
+        <div style={{ height: 22, background: "var(--terminal-hover)", borderRadius: 11, overflow: "hidden" }}>
           <div
             style={{
               width: `${absPct}%`,
@@ -71,15 +75,15 @@ export function ValidationGauge({
       </div>
       <div>
         <div className="flex justify-between text-sm mb-1">
-          <span style={{ color: "#0EA5E9" }}>相对估值（有效倍数估值中位数）</span>
-          <span style={{ color: "#0EA5E9", fontWeight: 600 }}>{relativeValue.toFixed(1)} 亿</span>
+          <span style={{ color: "var(--accent)" }}>相对估值（有效倍数估值中位数）</span>
+          <span style={{ color: "var(--accent)", fontWeight: 600 }}>{relativeValue.toFixed(1)} 亿</span>
         </div>
-        <div style={{ height: 22, background: "#f1f5f9", borderRadius: 11, overflow: "hidden" }}>
+        <div style={{ height: 22, background: "var(--terminal-hover)", borderRadius: 11, overflow: "hidden" }}>
           <div
             style={{
               width: `${relPct}%`,
               height: "100%",
-              background: "#0EA5E9",
+              background: "var(--accent)",
               borderRadius: 11,
               transition: "width 0.5s",
             }}
@@ -90,16 +94,16 @@ export function ValidationGauge({
         style={{
           padding: "10px 14px",
           borderRadius: 8,
-          background: isDeviating ? "#FFF7ED" : "#F0FDF4",
-          border: `1px solid ${isDeviating ? "#FDBA74" : "#86EFAC"}`,
+          background: isDeviating ? "var(--warning-soft)" : "var(--success-soft)",
+          border: `1px solid ${isDeviating ? "var(--warn-amber)" : "var(--pos-green)"}`,
           textAlign: "center",
         }}
       >
-        <div style={{ fontSize: 13, color: "#64748B" }}>差异率</div>
-        <div style={{ fontSize: 28, fontWeight: 700, color: isDeviating ? "#EA580C" : "#16A34A" }}>
+        <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>差异率</div>
+        <div style={{ fontSize: 28, fontWeight: 700, color: isDeviating ? "var(--warn-amber)" : "var(--pos-green)" }}>
           {diffRate.toFixed(1)}%
         </div>
-        <div style={{ fontSize: 13, color: isDeviating ? "#EA580C" : "#16A34A", marginTop: 4 }}>
+        <div style={{ fontSize: 13, color: isDeviating ? "var(--warn-amber)" : "var(--pos-green)", marginTop: 4 }}>
           {conclusion}（阈值 20%）
         </div>
       </div>
@@ -119,8 +123,10 @@ export function SensitivityHeatmap({
   currency?: string;
   base?: { wacc: number; g: number; price: number };
 }) {
+  const { mode } = useTheme();
+  const palette = terminalPalette[mode];
   if (!Array.isArray(matrix) || matrix.length === 0) {
-    return <div style={{ height: 360, display: "flex", alignItems: "center", justifyContent: "center", color: "#94a3b8" }}>暂无热力图数据</div>;
+    return <div style={{ height: 360, display: "flex", alignItems: "center", justifyContent: "center", color: palette.muted }}>暂无热力图数据</div>;
   }
   const waccValues = Array.from(new Set(matrix.map((c) => c.wacc))).sort((a, b) => a - b);
   const gValues = Array.from(new Set(matrix.map((c) => c.g))).sort((a, b) => a - b);
@@ -135,7 +141,7 @@ export function SensitivityHeatmap({
     const x = gValues.indexOf(c.g);
     const y = waccValues.indexOf(c.wacc);
     const isBase = base?.wacc === c.wacc && base.g === c.g;
-    return [{ value: [x, y, c.targetPrice], itemStyle: isBase ? { borderWidth: 2, borderColor: "#17231e" } : undefined }];
+    return [{ value: [x, y, c.targetPrice], itemStyle: isBase ? { borderWidth: 2, borderColor: palette.link } : undefined }];
   });
   const invalid = matrix.flatMap((c) => c.targetPrice === null || !Number.isFinite(c.targetPrice)
     ? [[gValues.indexOf(c.g), waccValues.indexOf(c.wacc), 0]] : []);
@@ -178,7 +184,7 @@ export function SensitivityHeatmap({
       left: "center",
       bottom: "5%",
       inRange: {
-        color: ["#DC2626", "#F59E0B", "#10B981"], // 红→黄→绿
+        color: mode === "dark" ? ["#a85f54", "#a58a55", "#5f8f72"] : ["#DC2626", "#F59E0B", "#10B981"],
       },
     }, { show: false, min: 0, max: 1, seriesIndex: 1, inRange: { color: ["#a5aaa6", "#a5aaa6"] } }],
     series: [
@@ -186,7 +192,7 @@ export function SensitivityHeatmap({
         name: "目标价",
         type: "heatmap",
         data,
-        label: { show: true, fontSize: 10, color: "#000", formatter: (p: { value: number[] }) => p.value[2].toFixed(2) },
+        label: { show: true, fontSize: 10, color: palette.ink, formatter: (p: { value: number[] }) => p.value[2].toFixed(2) },
         emphasis: { itemStyle: { shadowBlur: 10, shadowColor: "rgba(0,0,0,0.5)" } },
       },
       {
@@ -194,7 +200,7 @@ export function SensitivityHeatmap({
         type: "heatmap",
         data: invalid,
         itemStyle: { color: "#a5aaa6", opacity: 0.32 },
-        label: { show: true, color: "#434843", formatter: "—" },
+        label: { show: true, color: palette.muted, formatter: "—" },
       },
     ],
   };

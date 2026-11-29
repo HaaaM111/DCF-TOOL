@@ -29,10 +29,9 @@ export function handleCorsPreflight(req: NextRequest): NextResponse | null {
   return null;
 }
 
-export function rateLimitGuard(req: NextRequest): NextResponse | null {
-  const ip = getClientIp(req);
+export function rateLimitGuard(req: NextRequest, key = getClientIp(req)): NextResponse | null {
   const limit = parseInt(process.env.RATE_LIMIT_PER_MINUTE ?? "60", 10);
-  const { allowed, resetAt } = checkRateLimit(ip, limit);
+  const { allowed, resetAt } = checkRateLimit(key, limit);
   if (!allowed) {
     const res = NextResponse.json(
       { error: "请求过于频繁，请稍后再试", code: "RATE_LIMITED" },
@@ -61,10 +60,10 @@ export function jsonOk<T>(data: T, status = 200): NextResponse {
 export async function guardRequest(req: NextRequest): Promise<NextResponse | null> {
   const preflight = handleCorsPreflight(req);
   if (preflight) return preflight;
-  const rateLimit = rateLimitGuard(req);
-  if (rateLimit) return rateLimit;
   const user = await getSessionUser(req);
   if (!user) return jsonError("请先登录后继续", 401, "UNAUTHENTICATED");
   attachAuthenticatedUser(req, user);
+  const rateLimit = rateLimitGuard(req, `api:${user.id}`);
+  if (rateLimit) return rateLimit;
   return null;
 }

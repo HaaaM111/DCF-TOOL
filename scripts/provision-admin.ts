@@ -17,15 +17,15 @@ async function makePasswordHash(password: string) {
 }
 
 async function main() {
-  const email = (process.argv[2] ?? "").trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error("用法：npx tsx scripts/provision-admin.ts <email>");
+  const username = (process.argv[2] ?? "").trim().toLowerCase();
+  if (!username || username.length > 64 || /[\s\x00-\x1f\x7f]/u.test(username)) {
+    throw new Error("用法：npx tsx scripts/provision-admin.ts <username>");
   }
 
-  const current = await prisma.user.findUnique({ where: { email } });
+  const current = await prisma.user.findUnique({ where: { username } });
   if (current) {
     if (current.role !== "admin") await prisma.user.update({ where: { id: current.id }, data: { role: "admin" } });
-    console.log(`已将现有账户 ${email} 设为管理员。请使用该账户原密码登录。`);
+    console.log(`已将现有账户 ${username} 设为管理员。请使用该账户原密码登录。`);
     return;
   }
 
@@ -38,7 +38,7 @@ async function main() {
   await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
       data: {
-        email,
+        username,
         passwordHash,
         role: "admin",
         setupTokenHash: tokenHash,

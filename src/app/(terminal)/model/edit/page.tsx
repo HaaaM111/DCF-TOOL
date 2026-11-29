@@ -26,6 +26,7 @@ import {
 import { useRouter, useSearchParams } from "next/navigation";
 import SupplementalFinancials from "@/components/supplemental-financials";
 import AppHeader from "@/components/app-header";
+import { ClickPowerUp } from "@/components/evil-buttons/click-powerup";
 import { ValueDonut } from "@/components/charts";
 import type { DcfOutput } from "@/types/dcf";
 import { cashFlowFromReport, type AnnualCashFlow } from "@/lib/annual-cash-flow";
@@ -349,8 +350,14 @@ function ModelEditContent() {
     }
   }
 
-  // 采用某方案：高亮卡片 + 联动填入 baseFcf
   const handleAdoptScheme = (id: string, value: number) => {
+    if (adoptedScheme === id) {
+      setAdoptedScheme(null);
+      setBaseFcfReady(false);
+      set("baseFcf", 0);
+      message.success("已取消采用，请重新选择起始现金流");
+      return;
+    }
     baseFcfEdited.current = true;
     setBaseFcfReady(true);
     setAdoptedScheme(id);
@@ -792,15 +799,15 @@ function ModelEditContent() {
                                 <div className="text-lg font-bold font-mono-num text-terminal-link">
                                   {value === null ? "待核验" : `${value.toFixed(2)} 亿`}
                                 </div>
-                                <Button
-                                  size="small"
-                                  type={isAdopted ? "primary" : "default"}
-                                  ghost={!isAdopted}
+                                <ClickPowerUp
+                                  className="scheme-adopt-button"
+                                  accentColor="var(--accent)"
                                   disabled={value === null}
+                                  aria-pressed={isAdopted}
                                   onClick={() => { if (value !== null) handleAdoptScheme(s.id, value); }}
                                 >
-                                  {isAdopted ? "已采用" : "采用"}
-                                </Button>
+                                  {isAdopted ? "取消采用" : "采用"}
+                                </ClickPowerUp>
                               </div>
                             </div>
                           </Col>

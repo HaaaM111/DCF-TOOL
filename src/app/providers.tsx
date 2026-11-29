@@ -13,15 +13,12 @@ import {
   useState,
   ReactNode,
 } from "react";
-import { terminalPalette } from "@/lib/terminal-palette";
 import { preferencesSchema, workspaceDefaults, workspaceStorageKey, type WorkspacePreferences } from "@/lib/workspace-preferences";
-import TerminalInteractions from "@/components/terminal-interactions";
 import dayjs from "dayjs";
 import "dayjs/locale/zh-cn";
 
 dayjs.locale("zh-cn");
 
-// 主题切换上下文
 type ThemeMode = "light" | "dark";
 interface ThemeCtx {
   mode: ThemeMode;
@@ -38,80 +35,79 @@ export const useWorkspace = () => useContext(WorkspaceContext);
 
 function buildTheme(mode: ThemeMode) {
   const isDark = mode === "dark";
-  const palette = terminalPalette[mode];
-  const fieldBackground = palette.field;
-  const field = {
-    colorBgContainer: fieldBackground,
-    activeBorderColor: palette.accentHover,
-    hoverBorderColor: palette.divider,
-    activeShadow: "none",
-    errorActiveShadow: "none",
-    warningActiveShadow: "none",
-  };
+  const palette = isDark
+    ? {
+        primary: "#a2bcff",
+        success: "#7aa88b",
+        error: "#df907e",
+        warning: "#d6ae72",
+        info: "#8fa8cc",
+        layout: "#191a1b",
+        container: "#202122",
+        elevated: "#252628",
+        border: "#2e3033",
+        borderSecondary: "#292b2e",
+        text: "#ededed",
+        textSecondary: "#a0a0a0",
+        tableHead: "#242627",
+        rowHover: "#27292c",
+        fill: "#292b2e",
+      }
+    : {
+        primary: "#1d1d1b",
+        success: "#3f6b4f",
+        error: "#b0452b",
+        warning: "#c03f13",
+        info: "#6b655e",
+        layout: "#e2dedb",
+        container: "#ece7e1",
+        elevated: "#f1ece6",
+        border: "#cdc6be",
+        borderSecondary: "#d8d1c8",
+        text: "#1d1d1b",
+        textSecondary: "#6b655e",
+        tableHead: "#ded7cd",
+        rowHover: "#e6e0d8",
+        fill: "#ded7cd",
+      };
+
   return {
     algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     token: {
-      colorPrimary: palette.accent,
-      colorPrimaryHover: palette.accentHover,
-      colorSuccess: palette.positive,
-      colorError: palette.negative,
+      colorPrimary: palette.primary,
+      colorSuccess: palette.success,
+      colorError: palette.error,
       colorWarning: palette.warning,
-      colorInfo: palette.link,
-      borderRadius: 6,
-      borderRadiusLG: 6,
-      controlHeight: 36,
-      controlHeightSM: 28,
-      controlOutlineWidth: 0,
-      fontSize: 14,
-      fontFamily:
-        'Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
-      colorBgLayout: palette.canvas,
-      colorBgContainer: palette.panel,
-      colorBorder: palette.line,
-      colorText: palette.ink,
-      colorTextSecondary: palette.muted,
-      colorTextPlaceholder: palette.muted,
-      colorLink: palette.link,
+      colorInfo: palette.info,
+      colorBgLayout: palette.layout,
+      colorBgContainer: palette.container,
+      colorBgElevated: palette.elevated,
+      colorBorder: palette.border,
+      colorBorderSecondary: palette.borderSecondary,
+      colorText: palette.text,
+      colorTextSecondary: palette.textSecondary,
+      colorFillSecondary: palette.fill,
+      borderRadius: 4,
+      fontFamily: 'Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", "SimSun", "Source Han Serif SC", serif',
     },
     components: {
       Card: {
-        headerHeight: 40,
-        headerHeightSM: 36,
-        headerFontSize: 14,
-        headerFontSizeSM: 14,
-        headerPadding: 14,
-        headerPaddingSM: 12,
-        bodyPadding: 14,
-        bodyPaddingSM: 12,
+        borderRadiusLG: 2,
         boxShadowTertiary: "none",
       },
-      Button: {
-        defaultBg: "transparent",
-        defaultHoverBg: palette.hover,
-        primaryColor: palette.onAccent,
-        defaultShadow: "none",
-        primaryShadow: "none",
-        dangerShadow: "none",
-      },
-      Input: field,
-      InputNumber: field,
-      Select: { selectorBg: fieldBackground, activeBorderColor: palette.accentHover, activeOutlineColor: "transparent" },
-      DatePicker: field,
-      Table: {
-        headerBg: palette.panel,
-        headerColor: palette.muted,
-        headerSplitColor: palette.line,
-        borderColor: palette.line,
-        rowHoverBg: palette.hover,
-        cellPaddingBlock: 8,
-        cellPaddingBlockMD: 8,
-        cellPaddingBlockSM: 8,
-        cellPaddingInline: 12,
-        cellPaddingInlineMD: 12,
-        cellPaddingInlineSM: 12,
-      },
       Tag: {
-        borderRadiusSM: 4,
+        borderRadiusSM: 2,
+      },
+      Button: {
+        fontWeight: 400,
+      },
+      Input: {
+        borderRadius: 2,
+      },
+      Table: {
+        headerBg: palette.tableHead,
+        headerColor: palette.textSecondary,
+        rowHoverBg: palette.rowHover,
       },
     },
   };
@@ -121,21 +117,18 @@ export default function Providers({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>("light");
   const [preferences, setPreferences] = useState(workspaceDefaults);
 
-  // 从 localStorage 读取偏好
   useEffect(() => {
     const saved = localStorage.getItem("dcf-theme");
-    if (saved === "light" || saved === "dark") setMode(saved);
+    if (saved === "dark" || saved === "light") setMode(saved);
     try {
       const parsed = preferencesSchema.safeParse(JSON.parse(localStorage.getItem(workspaceStorageKey) ?? "null"));
       if (parsed.success) setPreferences(parsed.data);
-    } catch { /* Ignore an invalid local preference record. */ }
+    } catch {}
   }, []);
 
-  // 同步到 <html> class
   useEffect(() => {
-    const root = document.documentElement;
-    if (mode === "dark") root.classList.add("dark");
-    else root.classList.remove("dark");
+    document.documentElement.classList.toggle("dark", mode === "dark");
+    document.documentElement.style.colorScheme = mode;
   }, [mode]);
 
   const setTheme = (value: ThemeMode) => {
@@ -151,9 +144,9 @@ export default function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeContext.Provider value={{ mode, toggle: () => setTheme(mode === "light" ? "dark" : "light"), setTheme }}>
       <WorkspaceContext.Provider value={{ preferences, savePreferences }}>
-      <ConfigProvider locale={zhCN} theme={buildTheme(mode)}><TerminalInteractions/>
-        <AntdApp>{children}</AntdApp>
-      </ConfigProvider>
+        <ConfigProvider locale={zhCN} theme={buildTheme(mode)}>
+          <AntdApp>{children}</AntdApp>
+        </ConfigProvider>
       </WorkspaceContext.Provider>
     </ThemeContext.Provider>
   );

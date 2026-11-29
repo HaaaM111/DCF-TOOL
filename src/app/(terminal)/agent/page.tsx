@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * 智能体对话页 —— 独立智能体页面
+ * 智能体页 —— 独立研究工作区
  * ------------------------------------------------------------------
  * 顶部绑定标的；对话基于该标的 DCF 假设 + 已入库公告信号；
  * 用户可要求智能体重新拉取公告（sync_announcements）或分析公告（analyze_announcements）。
@@ -26,12 +26,11 @@ import {
   SettingOutlined,
   PlusOutlined,
   MenuOutlined,
-  MessageOutlined,
 } from "@ant-design/icons";
-import AppHeader from "@/components/app-header";
 import { readAgentReply } from "@/lib/agent/read-reply";
+import styles from "./agent.module.css";
 
-const { Paragraph, Text } = Typography;
+const { Paragraph } = Typography;
 
 /** 历史为空时的默认欢迎语 */
 const DEFAULT_WELCOME = "你好，我是估值研究智能体。选择标的后可审视假设、运行DCF、相对估值、蒙特卡洛和敏感性分析。所有计算由后端工具执行。";
@@ -445,214 +444,160 @@ export default function AgentPage() {
   const activeHistory = history.find((it) => it.company.id === companyId);
 
   return (
-    <div className="agent-shell" style={{ height: "calc(100dvh - 3.5rem)" }}>
-      <AppHeader
-        title="智能体对话"
-        subtitle="绑定标的 · 基于 DCF 假设与公告信号问答 · 可要求重新拉取公告"
-        actions={
-          <Button icon={<SettingOutlined />} onClick={openConfig}>
-            API 配置
-          </Button>
-        }
-      />
+    <div className={styles.workspace}>
+      {mobileOpen && (
+        <button
+          type="button"
+          className={styles.backdrop}
+          aria-label="关闭会话列表"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
 
-      <div className="agent-main">
-        {/* 移动端遮罩 */}
-        {mobileOpen && (
-          <div
-            className="absolute inset-0 z-20 md:hidden"
-            style={{ background: "rgba(15, 23, 42, 0.45)" }}
+      <aside className={`${styles.sidebar}${mobileOpen ? ` ${styles.sidebarOpen}` : ""}`} aria-label="会话列表">
+        <div className={styles.sidebarHeader}>
+          <span className={styles.sidebarTitle}>智能体</span>
+          <Button
+            type="text"
+            className={styles.closeButton}
+            icon={<MenuOutlined />}
+            aria-label="关闭会话列表"
             onClick={() => setMobileOpen(false)}
           />
+        </div>
+        <Button className={styles.newChat} icon={<PlusOutlined />} onClick={newChat}>
+          新对话
+        </Button>
+        <div className={styles.historyLabel}>历史会话</div>
+        <div className={styles.historyList}>
+          {history.length === 0 ? (
+            <div className={styles.historyEmpty}>
+              暂无历史会话
+              <br />
+              选择标的后开始研究，记录会自动保存在这里。
+            </div>
+          ) : (
+            history.map((it) => (
+              <button
+                key={it.company.id}
+                type="button"
+                aria-current={companyId === it.company.id ? "true" : undefined}
+                className={`${styles.historyItem}${companyId === it.company.id ? ` ${styles.active}` : ""}`}
+                onClick={() => onCompanyChange(it.company.id)}
+              >
+                <span className={styles.historyName}>{it.company.name}</span>
+                <span className={styles.historyMeta}>
+                  <span className={styles.historyTicker}>{it.company.ticker} · {it.count} 条消息</span>
+                  <span>{relTime(it.lastAt)}</span>
+                </span>
+                <span className={styles.historyPreview}>{previewText(it.lastContent)}</span>
+              </button>
+            ))
+          )}
+        </div>
+      </aside>
+
+      <main className={styles.main}>
+        <header className={styles.topbar}>
+          <Button
+            type="text"
+            className={styles.menuButton}
+            icon={<MenuOutlined />}
+            aria-label="打开会话列表"
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen(true)}
+          />
+          <Select
+            showSearch
+            className={styles.companySelect}
+            placeholder="选择研究标的"
+            aria-label="研究标的"
+            value={companyId}
+            onChange={onCompanyChange}
+            optionFilterProp="label"
+            options={companies.map((c) => ({
+              value: c.id,
+              label: `${c.name}（${c.ticker}）`,
+            }))}
+          />
+          <Tag color={cfg?.hasKey ? "green" : "orange"} className={styles.statusTag}>
+            {cfg?.hasKey
+              ? `API 已配置（${cfg.source === "env" ? "环境变量" : "页面配置"}）`
+              : "未配置 API"}
+          </Tag>
+          {activeHistory && <span className={styles.historyCount}>{activeHistory.count} 条历史消息</span>}
+          <Button icon={<SettingOutlined />} aria-label="配置智能体 API" onClick={openConfig}>
+            <span className="hidden sm:inline">API 配置</span>
+          </Button>
+        </header>
+
+        {cfg && !cfg.hasKey && (
+          <div className={styles.configNotice}>
+            <Alert
+              type="warning"
+              showIcon
+              message="LLM API 未配置，智能体暂不可用"
+              description="点击右上角「API 配置」填写 OpenAI 兼容接口的 Base URL、API Key 与 Model。公告采集与看板不受影响。"
+            />
+          </div>
         )}
 
-        {/* 左侧：历史记录 */}
-        <aside
-          className={`agent-sidebar absolute inset-y-0 left-0 z-30 max-w-full transition-transform duration-200 md:static md:z-auto md:translate-x-0 ${
-            mobileOpen ? "translate-x-0" : "-translate-x-full"
-          }`}
-        >
-          <div className="p-3" style={{ borderBottom: "1px solid var(--border)" }}>
-            <Button block type="primary" ghost icon={<PlusOutlined />} onClick={newChat}>
-              新对话
-            </Button>
-          </div>
-          <div
-            className="px-4 pt-3 pb-1"
-            style={{ fontSize: 12, color: "var(--text-muted)", letterSpacing: "0.04em" }}
-          >
-            历史对话
-          </div>
-          <div className="flex-1 overflow-y-auto min-h-0 px-2 pb-2">
-            {history.length === 0 ? (
-              <div
-                className="text-center py-10 px-3"
-                style={{ fontSize: 12, color: "var(--text-muted)", lineHeight: 1.8 }}
+        <div className={styles.messages}>
+          <div className={styles.messagesInner} aria-live="polite">
+            {messages.map((m, i) => (
+              <article
+                key={i}
+                className={`${styles.message}${m.role === "user" ? ` ${styles.messageUser}` : ""}`}
               >
-                <MessageOutlined style={{ fontSize: 22, marginBottom: 8 }} />
-                <div>暂无历史对话</div>
-                <div>选择标的完成一次对话后，记录会自动保存到这里</div>
+                <div className={styles.messageLabel}>{m.role === "user" ? "你" : "研究智能体"}</div>
+                <p className={m.role === "user" ? styles.userText : styles.assistantText}>{m.content}</p>
+              </article>
+            ))}
+            {sending && (
+              <div className={styles.message}>
+                <span className={styles.toolStatus} role="status"><i />{toolStatus || "准备分析…"}</span>
               </div>
-            ) : (
-              history.map((it) => (
-                <button
-                  key={it.company.id}
-                  type="button"
-                  className={`agent-history-item mb-1 ${
-                    companyId === it.company.id ? "active" : ""
-                  }`}
-                  onClick={() => onCompanyChange(it.company.id)}
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="flex-1 min-w-0 truncate"
-                      style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}
-                    >
-                      {it.company.name}
-                      <span style={{ fontSize: 11, fontWeight: 400, color: "var(--text-muted)" }}>
-                        {"  "}
-                        {it.company.ticker}
-                      </span>
-                    </span>
-                    <span
-                      className="shrink-0"
-                      style={{ fontSize: 11, color: "var(--text-muted)" }}
-                    >
-                      {relTime(it.lastAt)}
-                    </span>
-                  </div>
-                  <div
-                    className="truncate mt-1"
-                    style={{ fontSize: 12, color: "var(--text-secondary)" }}
-                  >
-                    {previewText(it.lastContent)}
-                  </div>
-                </button>
-              ))
             )}
+            <div ref={bottomRef} />
           </div>
-        </aside>
+        </div>
 
-        {/* 右侧：对话区 */}
-        <main className="flex-1 flex flex-col min-w-0" style={{ background: "var(--bg)" }}>
-          <div className="agent-topbar">
-            <Button
-              type="text"
-              className="md:hidden"
-              style={{ padding: "4px 8px" }}
-              icon={<MenuOutlined />}
-              onClick={() => setMobileOpen(true)}
-            />
-            <Select
-              showSearch
-              placeholder="选择标的（对话上下文将绑定该公司）"
-              style={{ width: 280, maxWidth: "58vw" }}
-              value={companyId}
-              onChange={onCompanyChange}
-              optionFilterProp="label"
-              options={companies.map((c) => ({
-                value: c.id,
-                label: `${c.name}（${c.ticker}）`,
-              }))}
-            />
-            <Tag color={cfg?.hasKey ? "green" : "orange"} style={{ marginInlineEnd: 0 }}>
-              {cfg?.hasKey
-                ? `API 已配置（${cfg.source === "env" ? "环境变量" : "页面配置"}）`
-                : "未配置 API"}
-            </Tag>
-            <div className="flex-1" />
-            {activeHistory && (
-              <Text type="secondary" style={{ fontSize: 12 }} className="hidden sm:inline">
-                {activeHistory.count} 条历史消息
-              </Text>
-            )}
-          </div>
-
-          {cfg && !cfg.hasKey && (
-            <div style={{ padding: "12px 20px 0" }}>
-              <Alert
-                type="warning"
-                showIcon
-                message="LLM API 未配置，智能体暂不可用"
-                description="点击右上角「API 配置」填写 OpenAI 兼容接口的 Base URL / API Key / Model（如 DeepSeek：https://api.deepseek.com，模型 deepseek-v4-flash）。公告采集与看板不受影响。"
-              />
-            </div>
-          )}
-
-          <div className="agent-messages">
-            <div className="agent-messages-inner">
-              {messages.map((m, i) => (
-                <div
-                  key={i}
-                  className="chat-row"
-                  style={{
-                    display: "flex",
-                    justifyContent: m.role === "user" ? "flex-end" : "flex-start",
-                    marginBottom: 12,
-                  }}
-                >
-                  <div
-                    className={`chat-bubble ${
-                      m.role === "user" ? "chat-bubble-user" : "chat-bubble-agent"
-                    }`}
-                  >
-                    {m.content}
-                  </div>
-                </div>
-              ))}
-              {sending && (
-                <div
-                  className="chat-row"
-                  style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}
-                >
-                  <span className="agent-tool-status" role="status"><i />{toolStatus||"准备分析…"}</span>
-                  <Text type="secondary">智能体思考中…</Text>
-                </div>
-              )}
-              <div ref={bottomRef} />
-            </div>
-          </div>
-
-          <div className="agent-composer">
-            <div className="agent-composer-inner">
-              <Input.TextArea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={
-                  companyId
-                    ? "例如：帮我拉取近 30 天公告；分析这些公告的预期差；对我的 g1、ke 假设有什么影响？"
-                    : "请先选择标的"
+        <div className={styles.composerArea}>
+          <div className={styles.composer}>
+            <Input.TextArea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={companyId
+                ? "例如：审视我的 g1、ke 假设，或拉取近 30 天公告并分析预期差。"
+                : "请先选择研究标的"}
+              aria-label="发送给智能体的消息"
+              autoSize={{ minRows: 2, maxRows: 5 }}
+              disabled={!companyId || sending}
+              onPressEnter={(e) => {
+                if (!e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
                 }
-                autoSize={{ minRows: 2, maxRows: 5 }}
-                disabled={!companyId || sending}
-                onPressEnter={(e) => {
-                  if (!e.shiftKey) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-              />
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
-                <Button
-                  type="primary"
-                  icon={<SendOutlined />}
-                  loading={sending}
-                  disabled={!companyId}
-                  onClick={handleSend}
-                >
+              }}
+            />
+            <div className={styles.composerFooter}>
+              <span className={styles.composerHint}>Enter 发送 · Shift + Enter 换行 · 计算由后端工具执行</span>
+              {sending ? (
+                <Button className={styles.stopButton} danger onClick={cancelSend}>停止生成</Button>
+              ) : (
+                <Button type="primary" icon={<SendOutlined />} disabled={!companyId || !input.trim()} onClick={handleSend}>
                   发送
                 </Button>
-              </div>
+              )}
             </div>
           </div>
-        </main>
-      </div>
+        </div>
+      </main>
 
       <Modal
-        title="LLM API 配置（OpenAI 兼容）"
+        title="智能体 API 配置"
         open={configOpen}
         onCancel={() => setConfigOpen(false)}
-        onOk={saveConfig}
         confirmLoading={cfgSaving}
         okText="保存"
         cancelText="取消"
@@ -669,7 +614,7 @@ export default function AgentPage() {
         ]}
       >
         <Paragraph type="secondary" style={{ fontSize: 12 }}>
-          留空的字段保持原值。密钥仅保存在服务端，页面不回显明文。
+          支持 OpenAI 兼容接口。留空的字段保持原值，密钥仅保存在服务端，页面不回显明文。
           {cfg?.hasKey && cfg.source === "db" && (
             <div>
               当前密钥：<code>{cfg.keyMasked}</code>

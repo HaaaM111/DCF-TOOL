@@ -4,7 +4,7 @@ import { guardRequest, jsonError, jsonOk } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { getAllCompaniesMerged, getCompanyMerged } from "@/lib/dual-db";
 import { assumptionsSchema, companySchema } from "@/lib/validation";
-import { getAuthenticatedUserId, isAdministrator } from "@/lib/auth";
+import { companyTickerWhere, getAuthenticatedUserId, getCompanyOwnerId, isAdministrator } from "@/lib/auth";
 import {
   calcDcf,
   classifyQuadrant,
@@ -56,15 +56,16 @@ export async function POST(req: NextRequest) {
   }
   const c = cParsed.data;
   const userId = getAuthenticatedUserId(req);
+  const ownerId = getCompanyOwnerId(req);
 
-  const dup = await prisma.company.findFirst({ where: { userId, ticker: c.ticker } });
+  const dup = await prisma.company.findFirst({ where: companyTickerWhere(req, c.ticker) });
   if (dup) {
     return jsonError(`该股票代码（${c.ticker}）已存在，请直接编辑现有标的`, 409, "DUPLICATE_TICKER");
   }
 
   const created = await prisma.company.create({
     data: {
-      userId,
+      userId: ownerId,
       name: c.name,
       ticker: c.ticker,
       currentPrice: c.currentPrice,
@@ -148,7 +149,7 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const company = await getCompanyMerged(created.id, userId);
+  const company = await getCompanyMerged(created.id, userId, isAdministrator(req));
   return jsonOk({ company }, 201);
 }
 

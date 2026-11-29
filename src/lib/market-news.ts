@@ -11,6 +11,7 @@ export interface MarketNewsItem {
   id: string;
   source: keyof typeof MARKET_NEWS_SOURCES;
   title: string;
+  summary?: string;
   publishAt: string;
   url: string;
 }
@@ -34,6 +35,7 @@ const sinaRow = z.object({
 const rowSchema = z.object({
   code: z.string().regex(/^\d{12,30}$/),
   title: z.string().trim().min(1).max(300),
+  summary: z.string().trim().max(4000).optional(),
   showTime: z.iso.datetime({ local: true, precision: 0 }),
 });
 const localTime = z.iso.datetime({ local: true, precision: 0 });
@@ -53,9 +55,9 @@ export function parseMarketNews(response: unknown, now: number): MarketNewsItem[
       : row;
     const result = rowSchema.safeParse(candidate);
     if (!result.success) return [];
-    const { code, showTime, title } = result.data;
+    const { code, showTime, title, summary } = result.data;
     const publishAt = timeInBeijing(showTime, now);
-    return publishAt ? [{ id: `eastmoney:${code}`, source: "eastmoney" as const, title, publishAt, url: `https://finance.eastmoney.com/a/${code}.html` }] : [];
+    return publishAt ? [{ id: `eastmoney:${code}`, source: "eastmoney" as const, title, ...(summary ? { summary } : {}), publishAt, url: `https://finance.eastmoney.com/a/${code}.html` }] : [];
   });
   return deduplicateNews(items);
 }
@@ -70,9 +72,12 @@ export function parseSinaMarketNews(response: unknown, now: number): MarketNewsI
     const heading = rich_text.match(/^[【〖]([^】〗]+)[】〗]/u)?.[1] ?? rich_text.split(/[。！？\n]/u)[0];
     const title = heading.replace(/<[^>]*>/g, "").trim();
     if (!title || title.length > 140) return [];
+    const summary = rich_text.match(/^[【〖][^】〗]+[】〗]/u)
+      ? rich_text.replace(/^[【〖][^】〗]+[】〗]\s*/u, "").replace(/<[^>]*>/g, "").trim()
+      : "";
     const url = docurl && /^https:\/\/finance\.sina\.(cn|com\.cn)\/7x24\/[A-Za-z0-9/._-]+$/i.test(docurl)
       ? docurl : `${MARKET_NEWS_SOURCES.sina.url}?id=${id}`;
-    return [{ id: `sina:${id}`, source: "sina" as const, title, publishAt, url }];
+    return [{ id: `sina:${id}`, source: "sina" as const, title, ...(summary ? { summary } : {}), publishAt, url }];
   }));
 }
 

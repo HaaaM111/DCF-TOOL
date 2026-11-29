@@ -43,11 +43,11 @@ const SEARCH_TOKEN = "D43BF722C8E33BDC906FB84D85E326E8";
 const PUSH2_HOSTS = [PUSH2_BASE, "https://push2delay.eastmoney.com"];
 
 /** 单次 HTTP 请求超时 */
-const REQUEST_TIMEOUT_MS = 15000;
+const REQUEST_TIMEOUT_MS = 8000;
 /** 每个主机的失败重试次数 */
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 1;
 /** 重试间隔（ms） */
-const RETRY_BASE_DELAY_MS = 600;
+const RETRY_BASE_DELAY_MS = 400;
 
 /** 是否启用东财数据源（默认启用；显式设置 EASTMONEY_ENABLED=false 可关闭） */
 export function isEastMoneyEnabled(): boolean {
@@ -116,13 +116,13 @@ function isRetryable(err: unknown): boolean {
 }
 
 /** GET 请求 + 超时 + 重试，返回解析后的 JSON */
-async function eastGet<T>(url: string, label: string): Promise<T> {
+async function eastGet<T>(url: string, label: string, retries = MAX_RETRIES, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
   let lastErr: unknown;
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const res = await fetch(url, {
           headers: {
@@ -142,13 +142,13 @@ async function eastGet<T>(url: string, label: string): Promise<T> {
       }
     } catch (err) {
       lastErr = err;
-      if (attempt >= MAX_RETRIES || !isRetryable(err)) break;
+      if (attempt >= retries || !isRetryable(err)) break;
       await sleep(RETRY_BASE_DELAY_MS * Math.pow(2, attempt));
     }
   }
 
   if (lastErr instanceof Error && lastErr.name === "AbortError") {
-    throw new Error(`东财请求超时 [${label}]，已重试 ${MAX_RETRIES} 次`);
+    throw new Error(`东财请求超时 [${label}]，已重试 ${retries} 次`);
   }
   if (lastErr instanceof Error) {
     throw new Error(`东财请求失败 [${label}]：${lastErr.message}`);
@@ -164,11 +164,13 @@ async function eastGetWithFailover<T>(
   hosts: string[],
   path: string,
   label: string,
+  retries = MAX_RETRIES,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<T> {
   const errors: string[] = [];
   for (const host of hosts) {
     try {
-      return await eastGet<T>(host + path, label);
+      return await eastGet<T>(host + path, label, retries, timeoutMs);
     } catch (err) {
       errors.push((err as Error).message);
     }
@@ -206,6 +208,8 @@ export async function fetchEastQuote(ticker: string) {
     PUSH2_HOSTS,
     url,
     `quote ${ticker}`,
+    0,
+    5000,
   );
   const parsed = quoteSchema.safeParse(raw);
 
@@ -531,7 +535,11 @@ export async function fetchEastFinancials(ticker: string) {
     `${DATACENTER_BASE}/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA` +
     "&columns=ALL&pageNumber=1&pageSize=1&sortTypes=-1&sortColumns=REPORT_DATE" +
     `&filter=(SECURITY_CODE%3D%22${code}%22)(REPORT_DATE%3D%27${reportDate}%27)`;
-  const mainRaw = await eastGet<unknown>(mainUrl, `financials ${ticker}`);
+  const [mainRaw, balRow, cfRow] = await Promise.all([
+    eastGet<unknown>(mainUrl, `financials ${ticker}`),
+    readEastBalance(ticker, reportDate).catch(() => undefined),
+    readEastCashFlow(ticker, reportDate).catch(() => undefined),
+  ]);
   const mainParsed = mainFinSchema.safeParse(mainRaw);
   const mainRow = mainParsed.success && mainParsed.data.success
     ? mainParsed.data.result?.data?.find((row) => row.SECURITY_CODE === code && matchesReportPeriod(row.REPORT_DATE, reportDate))
@@ -541,10 +549,6 @@ export async function fetchEastFinancials(ticker: string) {
   }
 
   // 2) 资产负债表（emweb）：归母净资产 / 有息负债
-  const [balRow, cfRow] = await Promise.all([
-    readEastBalance(ticker, reportDate).catch(() => undefined),
-    readEastCashFlow(ticker, reportDate).catch(() => undefined),
-  ]);
 
   // 归母净资产：优先资产负债表 TOTAL_PARENT_EQUITY；兜底主表 TOTAL_EQUITY_PK（可能含少数股东权益）
   const bookValue = balRow?.TOTAL_PARENT_EQUITY ?? mainRow.TOTAL_EQUITY_PK;

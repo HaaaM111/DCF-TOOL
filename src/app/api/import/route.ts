@@ -16,7 +16,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { importSchema } from "@/lib/validation";
-import { getAuthenticatedUserId } from "@/lib/auth";
+import { companyTickerWhere, getCompanyOwnerId } from "@/lib/auth";
 import { calcDcf, classifyQuadrant, diagnoseNarrative } from "@/lib/dcf";
 
 export const runtime = "nodejs";
@@ -87,9 +87,9 @@ export async function POST(req: NextRequest) {
         return jsonError(`导入数据校验失败：${issues.join("；")}`, 422, "VALIDATION_ERROR");
     }
 
-    const userId = getAuthenticatedUserId(req);
+    const ownerId = getCompanyOwnerId(req);
     const existing = await prisma.company.findMany({
-        where: { userId },
+        where: companyTickerWhere(req),
         select: { ticker: true },
     });
     const seen = new Set(existing.map((c) => c.ticker));
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
             await prisma.$transaction(async (tx) => {
                 const company = await tx.company.create({
                     data: {
-                        userId,
+                        userId: ownerId,
                         name: c.name,
                         ticker: c.ticker,
                         currentPrice: c.currentPrice,

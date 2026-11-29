@@ -46,11 +46,11 @@ const TOKEN_TTL_MS = 60 * 60 * 1000;
 /** 提前 N 毫秒刷新，避免边界过期 */
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
 /** 单次 HTTP 请求超时 */
-const REQUEST_TIMEOUT_MS = 20000;
+const REQUEST_TIMEOUT_MS = 10000;
 /** 失败重试次数 */
-const MAX_RETRIES = 2;
+const MAX_RETRIES = 1;
 /** 重试间隔（ms），指数退避基础值 */
-const RETRY_BASE_DELAY_MS = 800;
+const RETRY_BASE_DELAY_MS = 500;
 /** 重试最大退避间隔（ms），防止指数退避过大 */
 const RETRY_MAX_DELAY_MS = 10000;
 /** 包含 Token 刷新、重试和退避的整次调用超时 */

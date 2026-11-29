@@ -590,7 +590,7 @@ export default function DashboardPage() {
           />
         </Card>
         </div>
-        <aside aria-label="标的监控面板" className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-1">
+        <aside aria-label="标的监控面板" className="grid min-w-0 grid-cols-1 items-start gap-2">
         <Card size="small" title="标的快照" className="min-w-0">
           {selected ? <>
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
