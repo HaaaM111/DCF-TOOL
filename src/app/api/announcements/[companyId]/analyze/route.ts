@@ -6,7 +6,7 @@
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
-import { companyAccessWhere } from "@/lib/auth";
+import { companyAccessWhere, getAuthenticatedUserId } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { readLlmDbSettings } from "@/lib/llm-settings";
 import { analyzeCompanyAnnouncements } from "@/lib/announcement/analyze-service";
@@ -40,7 +40,7 @@ export async function POST(
     if (!company) {
       return jsonError("标的不存在", 404, "COMPANY_NOT_FOUND");
     }
-    const dbCfg = await readLlmDbSettings();
+    const dbCfg = await readLlmDbSettings(getAuthenticatedUserId(req));
     const result = await analyzeCompanyAnnouncements(params.companyId, {
       announcementIds,
       config: dbCfg,

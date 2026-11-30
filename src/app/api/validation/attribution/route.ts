@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
-import { companyAccessWhere } from "@/lib/auth";
+import { companyAccessWhere, getAuthenticatedUserId } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { idSchema } from "@/lib/agent/schemas";
 import { chatCompletion, llmReady, llmTimeoutMs, SERVICE_UNAVAILABLE } from "@/lib/ai-client";
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) return jsonError("标的参数无效", 422);
   if (!await prisma.company.findFirst({ where: companyAccessWhere(request, parsed.data), select: { id: true } })) return jsonError("标的不存在", 404);
   try {
-    const [evidence, config] = await Promise.all([loadAttributionEvidence(parsed.data), readLlmDbSettings().catch(() => null)]);
+    const [evidence, config] = await Promise.all([loadAttributionEvidence(parsed.data), readLlmDbSettings(getAuthenticatedUserId(request)).catch(() => null)]);
     if (!evidence) return jsonError("标的不存在", 404);
     return jsonOk({ evidence, configured: llmReady(config) });
   } catch {
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return jsonError("标的参数无效", 422);
   if (!await prisma.company.findFirst({ where: companyAccessWhere(request, parsed.data.companyId), select: { id: true } })) return jsonError("标的不存在", 404);
   try {
-    const [evidence, config] = await Promise.all([loadAttributionEvidence(parsed.data.companyId), readLlmDbSettings()]);
+    const [evidence, config] = await Promise.all([loadAttributionEvidence(parsed.data.companyId), readLlmDbSettings(getAuthenticatedUserId(request))]);
     if (!evidence) return jsonError("标的不存在", 404);
     if (!llmReady(config)) return jsonError(SERVICE_UNAVAILABLE, 503, "LLM_UNCONFIGURED");
     const topics = availableAttributionTopics(evidence);

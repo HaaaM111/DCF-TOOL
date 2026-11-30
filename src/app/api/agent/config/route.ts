@@ -8,6 +8,7 @@ import { validateRemoteUrl } from "@/lib/security/urls";
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
+import { getAuthenticatedUserId } from "@/lib/auth";
 import { getLlmConfigFromEnv } from "@/lib/ai-client";
 import {
   readLlmDbSettings,
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
 
-  const db = await readLlmDbSettings();
+  const db = await readLlmDbSettings(getAuthenticatedUserId(req));
   const env = getLlmConfigFromEnv();
   const source = configSource(db);
   const activeKey = source === "env" ? env.apiKey : source === "db" ? db.apiKey : "";
@@ -56,7 +57,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return jsonError("配置参数无效", 422, "VALIDATION_ERROR");
   body = parsed.data;
   try { if (body.baseUrl) validateRemoteUrl(body.baseUrl); } catch { return jsonError("不受信任的服务地址",422,"INVALID_ENDPOINT"); }
-  const previous = await readLlmDbSettings();
+  const userId = getAuthenticatedUserId(req);
+  const previous = await readLlmDbSettings(userId);
   if (body.baseUrl && body.baseUrl !== previous.baseUrl && !body.apiKey) return jsonError("更换端点必须重新提供该端点的密钥",422,"KEY_BINDING_REQUIRED");
   try {
     await writeLlmDbSettings({
@@ -64,12 +66,12 @@ export async function POST(req: NextRequest) {
       apiKey: body.apiKey ?? previous.apiKey,
       model: body.model ?? previous.model,
       thinking: body.thinking ?? previous.thinking,
-    });
+    }, userId);
   } catch {
     return jsonError("保存配置失败", 500, "SETTINGS_SAVE_FAILED");
   }
 
-  const db = await readLlmDbSettings();
+  const db = await readLlmDbSettings(userId);
   const env = getLlmConfigFromEnv();
   const source = configSource(db);
   const activeKey = source === "env" ? env.apiKey : source === "db" ? db.apiKey : "";

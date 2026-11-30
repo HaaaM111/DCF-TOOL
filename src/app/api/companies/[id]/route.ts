@@ -188,10 +188,15 @@ export async function DELETE(req: NextRequest) {
   if (!existing) return jsonError("标的不存在", 404, "NOT_FOUND");
 
   // 级联清理关联数据（用户库各表无物理外键，需按引用关系手动删除）
-  const reports = await prisma.valuationReport.findMany({
-    where: { companyId: id },
-    select: { id: true },
-  });
+  const [reports, otherWithSameTicker] = await Promise.all([
+    prisma.valuationReport.findMany({
+      where: { companyId: id },
+      select: { id: true },
+    }),
+    prisma.company.count({
+      where: { ticker: existing.ticker, id: { not: id } },
+    }),
+  ]);
   await prisma.$transaction([
     // 1. 估值验证结果（挂在估值报告下）
     prisma.validationResult.deleteMany({
@@ -205,8 +210,10 @@ export async function DELETE(req: NextRequest) {
     prisma.companySnapshot.deleteMany({ where: { companyId: id } }),
     // 5. 时间线笔记
     prisma.timelineEntry.deleteMany({ where: { companyId: id } }),
-    // 6. 价格快照（companyId 可空，需一并清理）
-    prisma.priceSnapshot.deleteMany({ where: { companyId: id } }),
+    // 6. 价格快照（全库按 ticker+date 共享，仅在无其他标的引用该 ticker 时清理）
+    ...(otherWithSameTicker === 0
+      ? [prisma.priceSnapshot.deleteMany({ where: { OR: [{ companyId: id }, { ticker: existing.ticker }] } })]
+      : []),
     // 7. 同行对比
     prisma.peerValuation.deleteMany({ where: { companyId: id } }),
     // 8. 历史估值

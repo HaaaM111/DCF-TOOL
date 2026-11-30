@@ -10,6 +10,7 @@ import { validateRemoteUrl } from "@/lib/security/urls";
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
+import { getAuthenticatedUserId } from "@/lib/auth";
 import { chatCompletion, resolveLlmConfig } from "@/lib/ai-client";
 import { readLlmDbSettings } from "@/lib/llm-settings";
 
@@ -31,9 +32,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return jsonError("配置参数无效", 422, "VALIDATION_ERROR");
   body = parsed.data;
   try { if (body.baseUrl) validateRemoteUrl(body.baseUrl); } catch { return jsonError("不受信任的服务地址",422,"INVALID_ENDPOINT"); }
-  const previous = await readLlmDbSettings();
-  if (body.baseUrl && body.baseUrl !== previous.baseUrl && !body.apiKey) return jsonError("更换端点必须重新提供该端点的密钥",422,"KEY_BINDING_REQUIRED");
-  const dbCfg = await readLlmDbSettings();
+  const dbCfg = await readLlmDbSettings(getAuthenticatedUserId(req));
+  if (body.baseUrl && body.baseUrl !== dbCfg.baseUrl && !body.apiKey) return jsonError("更换端点必须重新提供该端点的密钥",422,"KEY_BINDING_REQUIRED");
   // 本次提交的配置优先（apiKey 留空表示沿用已存 key）
   const merged = {
     baseUrl: body.baseUrl?.trim() || dbCfg.baseUrl,
