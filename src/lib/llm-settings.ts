@@ -16,41 +16,81 @@ export const LLM_SETTING_KEYS = {
   thinking: "llm_thinking",
 } as const;
 
-/** 从 AppSetting 读取页面配置（不包含 env，env 优先在 resolveLlmConfig 处理） */
-export async function readLlmDbSettings(): Promise<Partial<LlmConfig>> {
-  const rows = await prisma.appSetting.findMany({
-    where: { key: { in: Object.values(LLM_SETTING_KEYS) } },
-  });
+type SettingKey = (typeof LLM_SETTING_KEYS)[keyof typeof LLM_SETTING_KEYS];
+type SettingsDb = Pick<typeof prisma, "appSetting" | "$transaction">;
+
+function scopedKey(key: SettingKey, userId?: string): string {
+  const normalized = userId?.trim();
+  return normalized ? `user:${normalized}:${key}` : key;
+}
+
+function mapSettingsRows(
+  rows: { key: string; value: string }[],
+  userId?: string,
+): Partial<LlmConfig> {
   const map = new Map(rows.map((r) => [r.key, r.value]));
   return {
-    baseUrl: map.get(LLM_SETTING_KEYS.baseUrl) || undefined,
-    apiKey: map.get(LLM_SETTING_KEYS.apiKey) || undefined,
-    model: map.get(LLM_SETTING_KEYS.model) || undefined,
-    thinking: (map.get(LLM_SETTING_KEYS.thinking) as LlmConfig["thinking"]) || undefined,
+    baseUrl: map.get(scopedKey(LLM_SETTING_KEYS.baseUrl, userId)) || undefined,
+    apiKey: map.get(scopedKey(LLM_SETTING_KEYS.apiKey, userId)) || undefined,
+    model: map.get(scopedKey(LLM_SETTING_KEYS.model, userId)) || undefined,
+    thinking:
+      (map.get(scopedKey(LLM_SETTING_KEYS.thinking, userId)) as LlmConfig["thinking"]) ||
+      undefined,
   };
 }
 
-/** 写入页面配置：空字符串/undefined 表示删除该项 */
-export async function writeLlmDbSettings(cfg: {
-  baseUrl?: string;
-  apiKey?: string;
-  model?: string;
-  thinking?: string;
-}): Promise<void> {
-  const writes: [string, string | undefined][] = [
-    [LLM_SETTING_KEYS.baseUrl, cfg.baseUrl?.trim() || undefined],
-    [LLM_SETTING_KEYS.apiKey, cfg.apiKey?.trim() || undefined],
-    [LLM_SETTING_KEYS.model, cfg.model?.trim() || undefined],
-    [LLM_SETTING_KEYS.thinking, cfg.thinking?.trim() || undefined],
-  ];
-  await prisma.$transaction(async (tx) => {
-  for (const [key, value] of writes) {
-    if (value) {
-      await writeAppSetting(tx, key, value);
-    } else {
-      await tx.appSetting.deleteMany({ where: { key } });
-    }
+/** 从 AppSetting 读取页面配置（按账号隔离；不包含 env，env 优先在 resolveLlmConfig 处理） */
+export async function readLlmDbSettings(
+  userId?: string,
+  db: Pick<typeof prisma, "appSetting"> = prisma,
+): Promise<Partial<LlmConfig>> {
+  const keys = Object.values(LLM_SETTING_KEYS).map((k) => scopedKey(k, userId));
+  const rows = await db.appSetting.findMany({
+    where: { key: { in: keys } },
+    select: { key: true, value: true },
+  });
+  const scoped = mapSettingsRows(rows, userId);
+  if (
+    userId === "local-admin" &&
+    !scoped.baseUrl &&
+    !scoped.apiKey &&
+    !scoped.model &&
+    !scoped.thinking
+  ) {
+    const legacyRows = await db.appSetting.findMany({
+      where: { key: { in: Object.values(LLM_SETTING_KEYS) } },
+      select: { key: true, value: true },
+    });
+    return mapSettingsRows(legacyRows);
   }
+  return scoped;
+}
+
+/** 写入页面配置（按账号隔离）：空字符串/undefined 表示删除该项 */
+export async function writeLlmDbSettings(
+  cfg: {
+    baseUrl?: string;
+    apiKey?: string;
+    model?: string;
+    thinking?: string;
+  },
+  userId?: string,
+  db: SettingsDb = prisma,
+): Promise<void> {
+  const writes: [string, string | undefined][] = [
+    [scopedKey(LLM_SETTING_KEYS.baseUrl, userId), cfg.baseUrl?.trim() || undefined],
+    [scopedKey(LLM_SETTING_KEYS.apiKey, userId), cfg.apiKey?.trim() || undefined],
+    [scopedKey(LLM_SETTING_KEYS.model, userId), cfg.model?.trim() || undefined],
+    [scopedKey(LLM_SETTING_KEYS.thinking, userId), cfg.thinking?.trim() || undefined],
+  ];
+  await db.$transaction(async (tx) => {
+    for (const [key, value] of writes) {
+      if (value) {
+        await writeAppSetting(tx, key, value);
+      } else {
+        await tx.appSetting.deleteMany({ where: { key } });
+      }
+    }
   });
 }
 
