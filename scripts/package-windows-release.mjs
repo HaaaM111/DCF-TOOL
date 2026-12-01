@@ -5,6 +5,15 @@ const [commit, buildDirectory = '.next', outputDirectory = '.release-windows'] =
 if (!/^[a-f0-9]{40}$/.test(commit ?? '') || process.platform !== 'win32') {
   throw new Error('Usage on Windows: node scripts/package-windows-release.mjs <commit> [build-directory] [output-directory]');
 }
+const runtimeVersion = process.versions.node.split('.').map(Number);
+const runtimeSupportsSqliteBackup = runtimeVersion[0] >= 24 ||
+  (runtimeVersion[0] === 23 && runtimeVersion[1] >= 8) ||
+  (runtimeVersion[0] === 22 && runtimeVersion[1] >= 16);
+if (!runtimeSupportsSqliteBackup) {
+  throw new Error(
+    `Packaging requires Node.js >= 22.16.0 (or >= 23.8.0) because node:sqlite backup() is unavailable in ${process.version}`,
+  );
+}
 const build = path.resolve(buildDirectory);
 const standalone = path.join(build, 'standalone');
 const output = path.resolve(outputDirectory);

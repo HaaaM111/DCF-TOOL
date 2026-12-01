@@ -52,7 +52,7 @@ Windows 部署健康检查不再发送 Basic Auth。私有配置可同时提供 
 
 **本地启动与验证**
 
-使用Node≥22，先备份已有数据库，再在项目根目录执行：
+使用 Node.js ≥ 22.16.0（或 ≥ 23.8.0；`node:sqlite` 的 `backup()` 自 22.16 / 23.8 提供），先备份已有数据库，再在项目根目录执行：
 
 ```powershell
 npm ci --ignore-scripts
@@ -69,9 +69,9 @@ npm run dev
 
 复制`.env.example`为`.env.local`，填写两套数据库真实路径和已轮换的 LLM 密钥；不要覆盖已有配置。当前认证不再依赖 `APP_ACCESS_PASSWORD` 或 `APP_SESSION_SECRET`，账户密码由注册/初始化流程写入数据库。首建空 SQLite 数据库时，当前 Windows Prisma 可能需先创建空文件；用户库执行上述 `db push`，首次初始化基准库时再按需执行 `npx prisma db push --schema prisma/schema-base.prisma`。本次用户库新增多用户、会话和账号归属模型，升级已有 `user.db` 前必须备份并同步 schema，不要重建或丢弃旧库。
 
-旧版用户库若仍保留 `User.email NOT NULL`，注册会因缺少邮箱返回 500（Prisma `P2011`）。停止服务后执行 `node scripts/repair-legacy-user-schema.mjs <user.db> [备份目录]`，脚本会先生成并校验备份，再将 `email` 改为可空、补齐用户名约束和索引，保留用户、会话及关联数据；确认结构已兼容时脚本只检查并退出。
+旧版用户库若仍保留 `User.email NOT NULL`，注册会因缺少邮箱返回 500（Prisma `P2011`）。停止服务后执行 `node scripts/repair-legacy-user-schema.mjs <user.db> [备份目录]`（需 Node.js ≥ 22.16.0，脚本首行会校验版本）。脚本会先生成并校验备份，仅当现有 `email` 列仍为 `NOT NULL` 或 `username` 缺失/可空时重建 `User` 表：将 `email` 改为可空并保留原数据，把 `username` 补为必填，其他历史列和全部显式索引原样保留，并补齐 `username`/`setupTokenHash` 唯一索引；用户、会话及关联数据保持不变。没有 `email` 列且 `username` 已合规的库只检查并退出。
 
-预期：未登录生产接口 401，内部页面跳转 `/sign-in` 并保留 `next`；非法参数 422；未配置模型时局部提示服务不可用；报告页能独立完成估值、模拟和敏感性计算；调整 ExitPE 会改变镜像警示；λ=0 时基础/跳跃分位数一致；EBITDA 缺失时对应倍数显示数据不足。
+预期：未登录生产接口 401，内部页面跳转 `/sign-in` 并保留 `next`；非法参数 422；未配置模型时局部提示服务不可用；报告页能独立完成估值、模拟和敏感性计算；调整 ExitPE 会改变镜像警示；λ=0 时基础/跳跃分位数一致；EBITDA 缺失时对应倍数显示数据不足。估值看板与四象限图仅展示已生成目标价和潜在空间的标的，未估值标的不再进入榜单或象限，首页标的卡片仍会展示并标记“尚未估值”；这是兼容空估值字段的预期修复，条目数量变化建议产品确认。
 
 自动测试覆盖金融边界、安全校验、SDK 五轮终止、多工具配对与 UI 消息协议。2026-11-11 的服务器隔离预览已完成真实 iFinD 财务接口、讯飞固定提示词，以及纯虚构标的的双角色交接、DCF 工具执行和流式输出联调。视觉模型尚未配置，其工具返回实验性不可用。多模态提取精度与因果解释质量仍需专项评估。
 
