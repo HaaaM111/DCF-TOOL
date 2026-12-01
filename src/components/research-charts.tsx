@@ -7,11 +7,11 @@ export interface QuadrantCompany {
   id: string;
   name: string;
   ticker: string;
-  currentPrice: number;
-  targetPrice: number;
-  upside: number;
-  originalUpside?: number;
-  impliedCagr: number;
+  currentPrice: number | null;
+  targetPrice: number | null;
+  upside: number | null;
+  originalUpside?: number | null;
+  impliedCagr: number | null;
   quadrant: string;
   marketCap?: number;
 }
@@ -29,6 +29,10 @@ function compactMarketCap(value: number) {
   return `${Math.round(value).toLocaleString("zh-CN")}亿`;
 }
 
+function isFiniteNumber(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 const QUADRANT_CONFIG: Record<
   QuadrantView,
   {
@@ -42,7 +46,7 @@ const QUADRANT_CONFIG: Record<
 > = {
   expectation: {
     xLabel: "市场隐含 CAGR（%）",
-    xValue: (company) => company.impliedCagr,
+    xValue: (company) => company.impliedCagr ?? Number.NaN,
     inverseX: (value) => value,
     xTick: (value) => `${value.toFixed(0)}%`,
     xMedian: (value) => `${value.toFixed(1)}%`,
@@ -59,7 +63,7 @@ const QUADRANT_CONFIG: Record<
   },
   price: {
     xLabel: "最新市价（元）",
-    xValue: (company) => company.currentPrice,
+    xValue: (company) => company.currentPrice ?? Number.NaN,
     inverseX: (value) => value,
     xTick: (value) => `¥${value.toFixed(0)}`,
     xMedian: (value) => `¥${value.toFixed(2)}`,
@@ -120,8 +124,8 @@ function useChartColors() {
 }
 
 function companyUpside(company: QuadrantCompany) {
-  if (Number.isFinite(company.upside)) return company.upside;
-  return Number.isFinite(company.originalUpside) ? company.originalUpside! : Number.NaN;
+  if (isFiniteNumber(company.upside)) return company.upside;
+  return isFiniteNumber(company.originalUpside) ? company.originalUpside : Number.NaN;
 }
 
 function median(values: number[]) {
@@ -228,8 +232,8 @@ export const WatchlistQuadrant = memo(function WatchlistQuadrant({
         (company) =>
           Number.isFinite(config.xValue(company)) &&
           Number.isFinite(companyUpside(company)) &&
-          Number.isFinite(company.impliedCagr) &&
-          Number.isFinite(company.targetPrice),
+          isFiniteNumber(company.impliedCagr) &&
+          isFiniteNumber(company.targetPrice),
       ),
     [companies, config],
   );
@@ -319,9 +323,9 @@ export const WatchlistQuadrant = memo(function WatchlistQuadrant({
           view === "marketCap"
             ? `总市值 ${compactMarketCap(company.marketCap ?? 0)}`
             : view === "price"
-              ? `最新市价 ¥${company.currentPrice.toFixed(2)}`
-              : `隐含 CAGR ${company.impliedCagr.toFixed(1)}%`;
-        const tooltip = `${company.name} ${company.ticker}\n${xDetail}\n潜在空间 ${upside.toFixed(1)}%\n目标价 ¥${company.targetPrice.toFixed(2)}\n${company.quadrant || "尚未生成象限诊断"}`;
+              ? `最新市价 ¥${company.currentPrice?.toFixed(2) ?? "-"}`
+              : `隐含 CAGR ${company.impliedCagr?.toFixed(1) ?? "-"}%`;
+        const tooltip = `${company.name} ${company.ticker}\n${xDetail}\n潜在空间 ${upside.toFixed(1)}%\n目标价 ¥${company.targetPrice?.toFixed(2) ?? "-"}\n${company.quadrant || "尚未生成象限诊断"}`;
         return (
           <g
             key={company.id}
@@ -373,7 +377,11 @@ export const UpsideComparison = memo(function UpsideComparison({
 }) {
   const colors = useChartColors();
   const sorted = useMemo(
-    () => [...companies].sort((a, b) => a.upside - b.upside),
+    () =>
+      companies
+        .map((company) => ({ company, upside: companyUpside(company) }))
+        .filter((entry) => Number.isFinite(entry.upside))
+        .sort((a, b) => a.upside - b.upside),
     [companies],
   );
 
@@ -382,7 +390,7 @@ export const UpsideComparison = memo(function UpsideComparison({
   const width = 520;
   const height = Math.max(330, sorted.length * 46 + 66);
   const plot = { left: 106, right: 462, top: 22, bottom: height - 48 };
-  const domain = compressedDomain(sorted.map((company) => compressUpside(company.upside)));
+  const domain = compressedDomain(sorted.map((entry) => compressUpside(entry.upside)));
   const ticks = compressedTicks(domain.min, domain.max);
   const x = (value: number) =>
     scale(compressUpside(value), domain.min, domain.max, plot.left, plot.right);
@@ -410,12 +418,12 @@ export const UpsideComparison = memo(function UpsideComparison({
         调整后潜在空间（% · 压缩刻度）
       </text>
 
-      {sorted.map((company, index) => {
+      {sorted.map(({ company, upside }, index) => {
         const cy = plot.top + rowHeight * index + rowHeight / 2;
-        const valueX = x(company.upside);
+        const valueX = x(upside);
         const selected = company.id === selectedId;
-        const positive = company.upside >= 0;
-        const tooltip = `${company.name}\n潜在空间 ${company.upside >= 0 ? "+" : ""}${company.upside.toFixed(1)}%\n目标价 ¥${company.targetPrice.toFixed(2)}`;
+        const positive = upside >= 0;
+        const tooltip = `${company.name}\n潜在空间 ${upside >= 0 ? "+" : ""}${upside.toFixed(1)}%\n目标价 ¥${company.targetPrice?.toFixed(2) ?? "-"}`;
         return (
           <g
             key={company.id}
@@ -450,7 +458,7 @@ export const UpsideComparison = memo(function UpsideComparison({
               fontSize="10"
               fontWeight="500"
             >
-              {positive ? "+" : ""}{company.upside.toFixed(1)}%
+              {positive ? "+" : ""}{upside.toFixed(1)}%
             </text>
           </g>
         );
