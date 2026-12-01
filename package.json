@@ -41,7 +41,7 @@
     "typescript": "^5"
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": "^22.16.0 || >=23.8.0"
   },
   "overrides": {
     "deepmerge-ts": "^8.0.0",

@@ -52,8 +52,18 @@ if ($metadata.buildDirectory -notmatch '^\.next(?:[-_][A-Za-z0-9]+)*$') { throw 
 $buildId = (Get-Content -LiteralPath (Join-Path $release ($metadata.buildDirectory + '\BUILD_ID')) -Raw).Trim()
 if ($metadata.commit -ne $Commit -or $metadata.buildId -ne $buildId) { throw 'Release metadata mismatch' }
 $node = Join-Path $release 'runtime\node.exe'
-& $node --version
+$runtimeVersion = [string](& $node --version)
 if ($LASTEXITCODE -ne 0) { throw 'Portable runtime failed' }
+$runtimeVersion = $runtimeVersion.Trim()
+if ($runtimeVersion -notmatch '^v(\d+)\.(\d+)\.(\d+)$') { throw "Unrecognized portable runtime version: $runtimeVersion" }
+$runtimeMajor = [int]$Matches[1]
+$runtimeMinor = [int]$Matches[2]
+$runtimeSupportsSqliteBackup = $runtimeMajor -ge 24 -or
+    ($runtimeMajor -eq 23 -and $runtimeMinor -ge 8) -or
+    ($runtimeMajor -eq 22 -and $runtimeMinor -ge 16)
+if (!$runtimeSupportsSqliteBackup) {
+    throw "Portable runtime $runtimeVersion cannot create SQLite backups; use Node.js >= 22.16.0 or >= 23.8.0"
+}
 
 # Keep provider credentials in a protected server-side file. SQLite paths stay absolute.
 $configuration = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $ConfigurationFile).ProviderPath)
@@ -159,7 +169,7 @@ let checkedValuation = false;
       let login;
       for (let attempt = 0; attempt < 30; attempt++) {
         try {
-          login = await fetch(baseUrl + '/api/auth/sign-in', {
+          login = await fetch(baseUrl + '/api/auth/signin', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username: healthUsername, password: healthPassword }),
@@ -286,7 +296,7 @@ let checkedValuation = false;
       } catch {}
     }
   }
-})().catch(() => { console.error('RELEASE_HEALTH_FAILED'); process.exitCode = 1; });
+})().catch(error => { console.error('RELEASE_HEALTH_FAILED: ' + error.message); process.exitCode = 1; });
 '@
 [IO.File]::WriteAllText((Join-Path $state 'snapshot.cjs'), $snapshot, [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText((Join-Path $release 'release-health.cjs'), $health, [Text.UTF8Encoding]::new($false))

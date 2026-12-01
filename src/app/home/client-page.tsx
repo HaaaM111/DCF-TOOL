@@ -29,10 +29,18 @@ interface NewsItem {
   url: string;
 }
 
-const fmtPct = (value: number) =>
-  Number.isFinite(value)
+const isFiniteNumber = (value: number | null | undefined): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+const fmtPct = (value: number | null | undefined) =>
+  isFiniteNumber(value)
     ? `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`
     : "-";
+
+const fmtPrice = (value: number | null | undefined) =>
+  isFiniteNumber(value)
+    ? `${value < 0 ? "-" : ""}¥${Math.abs(value).toFixed(2)}`
+    : "—";
 
 function shortDate(value: string | null) {
   if (!value) return "暂无记录";
@@ -313,22 +321,30 @@ export default function HomePage() {
               </div>
               <div className="focus-metric">
                 <label>最新市价</label>
-                <b>¥{selectedCompany.currentPrice.toFixed(2)}</b>
+                <b>{fmtPrice(selectedCompany.currentPrice)}</b>
               </div>
               <div className="focus-metric">
                 <label>DCF 目标价</label>
                 <b>
-                  {selectedCompany.targetPrice === 0 && !selectedCompany.lastEvalDate
+                  {!isFiniteNumber(selectedCompany.targetPrice) ||
+                  (selectedCompany.targetPrice === 0 && !selectedCompany.lastEvalDate)
                     ? "尚未估值"
-                    : selectedCompany.targetPrice >= 0
-                      ? `¥${selectedCompany.targetPrice.toFixed(2)}`
-                      : `-¥${Math.abs(selectedCompany.targetPrice).toFixed(2)}`}
+                    : fmtPrice(selectedCompany.targetPrice)}
                 </b>
               </div>
               <div className="focus-metric">
                 <label>调整后潜在空间</label>
-                <b className={selectedCompany.upside >= 0 ? "txt-pos" : "txt-neg"}>
-                  {selectedCompany.targetPrice === 0 && !selectedCompany.lastEvalDate
+                <b
+                  className={
+                    isFiniteNumber(selectedCompany.upside)
+                      ? selectedCompany.upside >= 0
+                        ? "txt-pos"
+                        : "txt-neg"
+                      : ""
+                  }
+                >
+                  {!isFiniteNumber(selectedCompany.targetPrice) ||
+                  (selectedCompany.targetPrice === 0 && !selectedCompany.lastEvalDate)
                     ? "—"
                     : fmtPct(selectedCompany.upside)}
                 </b>
@@ -399,7 +415,7 @@ export default function HomePage() {
               <ClickPowerUp
                 className="home-powerup"
                 accentColor="var(--brand)"
-                onClick={() => router.push("/dashboard")}
+                onClick={() => router.push("/valuation/board")}
               >
                 估值看板
               </ClickPowerUp>
