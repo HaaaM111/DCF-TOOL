@@ -22,7 +22,7 @@
 - 顶部 ValueInsight 标识打开右侧悬浮导航，不保留常驻侧栏；窄屏同样使用该导航。`/dashboard` 统一跳转到旧版 `/home`，避免重复首页及新版行情新闻接口影响使用。
 - 在账户菜单退出后，再访问内部页面应返回登录页；调用受保护的 API 会收到 401。
 
-Windows 部署健康检查不再发送 Basic Auth。私有配置可同时提供 `HEALTHCHECK_USERNAME` 和 `HEALTHCHECK_PASSWORD`，脚本通过 `/api/auth/sign-in` 获取 `vi_session` 后执行认证探针并在结束后注销；建议使用管理员账户以核对全库公司数。两者都省略时仍检查服务、匿名 401、登录跳转和登录页，不阻碍发布，但会跳过行情、新闻、页面和估值等认证探针。
+Windows 部署健康检查不再发送 Basic Auth。私有配置可同时提供 `HEALTHCHECK_USERNAME` 和 `HEALTHCHECK_PASSWORD`，脚本通过 `/api/auth/signin` 获取 `vi_session` 后执行认证探针并在结束后注销；建议使用管理员账户以核对全库公司数。两者都省略时仍检查服务、匿名 401、登录跳转和登录页，不阻碍发布，但会跳过行情、新闻、页面和估值等认证探针。
 
 **智能体模块**
 
@@ -68,6 +68,8 @@ npm run dev
 ```
 
 复制`.env.example`为`.env.local`，填写两套数据库真实路径和已轮换的 LLM 密钥；不要覆盖已有配置。当前认证不再依赖 `APP_ACCESS_PASSWORD` 或 `APP_SESSION_SECRET`，账户密码由注册/初始化流程写入数据库。首建空 SQLite 数据库时，当前 Windows Prisma 可能需先创建空文件；用户库执行上述 `db push`，首次初始化基准库时再按需执行 `npx prisma db push --schema prisma/schema-base.prisma`。本次用户库新增多用户、会话和账号归属模型，升级已有 `user.db` 前必须备份并同步 schema，不要重建或丢弃旧库。
+
+旧版用户库若仍保留 `User.email NOT NULL`，注册会因缺少邮箱返回 500（Prisma `P2011`）。停止服务后执行 `node scripts/repair-legacy-user-schema.mjs <user.db> [备份目录]`，脚本会先生成并校验备份，再将 `email` 改为可空、补齐用户名约束和索引，保留用户、会话及关联数据；确认结构已兼容时脚本只检查并退出。
 
 预期：未登录生产接口 401，内部页面跳转 `/sign-in` 并保留 `next`；非法参数 422；未配置模型时局部提示服务不可用；报告页能独立完成估值、模拟和敏感性计算；调整 ExitPE 会改变镜像警示；λ=0 时基础/跳跃分位数一致；EBITDA 缺失时对应倍数显示数据不足。
 
@@ -117,7 +119,7 @@ BASELINE_DATABASE_URL=file:C:/valueinsight/prisma/baseline.db?mode=ro
 
 **健康检查与回滚**
 
-认证探针使用 `/api/auth/sign-in` 和 `vi_session`，不发送 Basic Auth，也不依赖旧 HMAC Cookie。配置健康检查账号时，还会验证匿名 401、行情 401/422、`no-store`、登录跳转、内部页面、新闻来源、行业目录，以及适用标的的行情、DCF、OHLC、模拟、敏感性和归因证据。未配置账号时跳过这些认证探针，但服务可用性、匿名访问控制和登录跳转仍必须通过；随后还要求 3000 端口只有一个 `127.0.0.1` 监听。
+认证探针使用 `/api/auth/signin` 和 `vi_session`，不发送 Basic Auth，也不依赖旧 HMAC Cookie。配置健康检查账号时，还会验证匿名 401、行情 401/422、`no-store`、登录跳转、内部页面、新闻来源、行业目录，以及适用标的的行情、DCF、OHLC、模拟、敏感性和归因证据。未配置账号时跳过这些认证探针，但服务可用性、匿名访问控制和登录跳转仍必须通过；随后还要求 3000 端口只有一个 `127.0.0.1` 监听。
 
 备份、NSSM 配置、启动、健康检查或监听校验失败时，脚本会停止新服务、导入原注册表参数，并且仅在发布前服务正在运行时重新启动；使用 `-RecoverStoppedService` 时回滚后保持停止。自动回滚只恢复服务配置，**不会自动覆盖数据库**。如需恢复发布前数据，先停止服务，按 `backup-manifest.json` 重新校验备份，再将两个 `.db` 恢复到原 `prisma` 路径并处理同名 `-wal`/`-shm` 侧文件，保留基准库只读属性；必要时在提升权限的 PowerShell 中执行 `reg.exe import '<ReleaseRoot>\<Commit>\deployment-state\service-parameters.reg'`，确认旧配置后按原状态启动服务。排查完成前不要删除失败版本的 `deployment-state`。
 

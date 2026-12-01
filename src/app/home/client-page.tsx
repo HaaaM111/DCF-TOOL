@@ -399,7 +399,7 @@ export default function HomePage() {
               <ClickPowerUp
                 className="home-powerup"
                 accentColor="var(--brand)"
-                onClick={() => router.push("/dashboard")}
+                onClick={() => router.push("/valuation/board")}
               >
                 估值看板
               </ClickPowerUp>

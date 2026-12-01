@@ -159,7 +159,7 @@ let checkedValuation = false;
       let login;
       for (let attempt = 0; attempt < 30; attempt++) {
         try {
-          login = await fetch(baseUrl + '/api/auth/sign-in', {
+          login = await fetch(baseUrl + '/api/auth/signin', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ username: healthUsername, password: healthPassword }),
@@ -286,7 +286,7 @@ let checkedValuation = false;
       } catch {}
     }
   }
-})().catch(() => { console.error('RELEASE_HEALTH_FAILED'); process.exitCode = 1; });
+})().catch(error => { console.error('RELEASE_HEALTH_FAILED: ' + error.message); process.exitCode = 1; });
 '@
 [IO.File]::WriteAllText((Join-Path $state 'snapshot.cjs'), $snapshot, [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText((Join-Path $release 'release-health.cjs'), $health, [Text.UTF8Encoding]::new($false))
