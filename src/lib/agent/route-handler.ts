@@ -79,9 +79,26 @@ export async function handleAgentChat(req:NextRequest){
       writer.write({type:"text-end",id:textId});completed=true;status("完成；请复核假设与证据后使用估值");
     }catch{writer.write({type:"error",errorText:SERVICE_UNAVAILABLE});}
     finally{
-      // Persist only server-produced messages and evidence, never credentials or internal reasoning.
+      // Persist only compact server-produced audit records and messages, never credentials or raw document blobs.
       try{
-        await writeAppSetting(prisma, `agent_run:${runId}`, JSON.stringify({runId,companyId,completed,maxSteps,trace,createdAt:new Date().toISOString()}), true);
+        const compactTrace=trace.map(({name,result})=>name==="get_financial_context"
+          ? {name,announcementCount:announcements.length}
+          : {name,result});
+        await writeAppSetting(
+          prisma,
+          `agent_run:${companyId}:${runId}`,
+          JSON.stringify({runId,companyId,completed,maxSteps,trace:compactTrace,createdAt:new Date().toISOString()}),
+          true,
+        );
+        const staleRuns=await prisma.appSetting.findMany({
+          where:{key:{startsWith:"agent_run:"}},
+          orderBy:{updatedAt:"desc"},
+          skip:100,
+          select:{key:true},
+        });
+        if(staleRuns.length>0){
+          await prisma.appSetting.deleteMany({where:{key:{in:staleRuns.map((r)=>r.key)}}});
+        }
         const last=messages.filter(m=>m.role==="user").at(-1);
         if(last)await prisma.agentConversation.createMany({data:[{companyId,role:"user",content:last.content},...(reply?[{companyId,role:"assistant",content:reply}]:[])]});
       }catch{ /* Do not fail a completed stream because history storage is unavailable. */ }

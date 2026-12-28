@@ -1,227 +1,185 @@
-> 2026-11-10 增量升级：需要 Node.js ≥ 22.16.0（或 ≥ 23.8.0）。安全配置、模块变更、验证命令与限制见 [升级说明](docs/UPGRADE.md)。
+# ValueInsight · 估值研究与预期差分析终端
 
-# ValueInsight · DCF 预期差挖掘工具
+面向 A 股 / 港股基本面研究的多用户估值工作台，基于 **Next.js 16 + React 19 + TypeScript + Ant Design 6 + ECharts 6 + Prisma 6 (SQLite)** 构建，集经营估值模型、正向/逆向 DCF、敏感性与蒙特卡洛压力测试、同行相对估值交叉验证、巨潮公告预期差智能体及实时快讯于一体。
 
-基于 Next.js 16 + React 19 + Ant Design 的 DCF 估值分析终端，面向 A 股 / 港股标的的估值穿透与预期差挖掘，内置公告智能体。
+> 运行环境要求：**Node.js ≥ 22.16.0**（或 **≥ 23.8.0**）。更多方法论与升级细节请参阅 [文档索引](#文档与规范)。
 
-## 功能特性
+---
 
-- **DCF 正向估值**：20 年自由现金流推演 + Gordon 终值，输出目标价与潜在空间
-- **逆向财务穿透**：由市价反算隐含折现率、隐含终局利润、隐含 CAGR
-- **四象限诊断**：绿灯双低 / 绿灯预期已装满 / 红灯退出倍数高 / 红灯预期落空
-- **蒙特卡洛模拟**：目标价置信区间（P5 / P25 / 中位数 / P75 / P95）
-- **估值交叉验证**：绝对估值（DCF）× 相对估值（PE/PB/PS 行业中枢）+ AI 归因
-- **经营估值**：版本化经营模型、情景假设、敏感性矩阵与已发布估值基准
-- **实时行情**：页面可见时每 60 秒刷新报价，展示行情时间与来源；实时接口不可用时回退至已核验日线收盘价
-- **公告智能体**：按需抓取巨潮公告 → 规则分类 → LLM 生成预期差信号与假设修正建议（只出信号，不改假设）
-- **实时资讯**：合并东方财富与新浪快讯，按来源轮换展示；共享请求、短期缓存与失败退避降低重复抓取，上游异常时保留旧快照
-- **智能体工作台**：OpenCode 风格对话界面，支持工具调用状态与按账号隔离的模型配置
-- **交互与主题**：左侧悬浮导航、完整按钮点击反馈、深浅主题与桌面/移动端适配
-- **数据源**：同花顺 iFinD 真实行情与财务数据，东财与腾讯免费接口分流兜底；Mock 数据仅用于明确标注的开发场景
+## 核心功能
+
+- **双轨估值体系（经营估值 + 简化 DCF）**
+  - **版本化经营估值模型**：支持分业务驱动预测、FCFF / ReOI / AOIG 三口径对账、正式发布快照与历史版本留痕。
+  - **正向 / 逆向 DCF 与自洽校验**：20 年三阶段自由现金流推演、Gordon 镜像自洽校验、市场隐含终局现金流 `L` 与隐含 CAGR 反算、四象限诊断与叙事分级。
+  - **敏感性与风险模拟**：WACC / Ke × 永续增长率 `g` 二维热力图、逆向情景切片、可复现蒙特卡洛分布（P5 / P25 / 中位数 / P75 / P95）及现金流泊松跳跃压力情景。
+- **绝对 × 相对估值交叉验证**
+  - 同行业筛选与 P/E、P/B、P/S、EV 倍数中位数对标，行业资料库快照管理，以及受证据约束的 AI 归因分析。
+- **公告智能体与研究对话工作台**
+  - **巨潮资讯（cninfo）公告采集**：按需拉取 A 股公告 → HTTPS 安全下载 PDF 与 `pdf-parse` 正文提取 → 标题规则分类 → LLM 输出结构化预期差信号与假设复核建议（仅给信号，不自动改写模型假设）。
+  - **AI 研究智能体**：基于 Vercel AI SDK 流式工具调用，采用「假设审视 → 执行分析」双阶段交接与数值证据落地校验（grounded output），按标的持久化对话记录。
+- **行情、K 线与财经快讯**
+  - 同花顺 iFinD 为主、东方财富与腾讯免费接口分流兜底；支持日/周/月 K 线与已发布目标价叠加、历史行情分批事务落库缓存。
+  - 合并东方财富与新浪 7×24 财经快讯，共享内存缓存、并发请求合并与失败退避。
+- **多用户隔离与终端体验**
+  - 用户名 + 密码独立账户体系（`scrypt` 哈希 + SQLite 持久化 `HttpOnly` 会话 Cookie），新账号自动从只读基准库初始化个人研究清单，标的/模型/笔记/公告/对话按账号隔离。
+  - 深浅主题切换、响应式侧边栏、ECharts 核心模块按需加载与路由级代码/样式拆分。
+
+---
+
+## 技术栈
+
+| 层级 | 技术选型 |
+| --- | --- |
+| 框架与运行时 | Next.js 16（App Router / Standalone）、React 19、TypeScript 5、Node.js ≥ 22.16 |
+| UI 与可视化 | Ant Design 6、Tailwind CSS 3、ECharts 6（`echarts/core` 按需打包） |
+| 数据与 ORM | Prisma 6、双 SQLite 架构（用户库 `WAL` 模式 + 只读基准库 `mode=ro`） |
+| AI 与文档解析 | Vercel AI SDK (`ai` + `@ai-sdk/openai-compatible`)、`pdf-parse@1.1.1`、Zod 4 |
+| 测试与质量 | `node:test` + `tsx`、ESLint 9 Flat Config（Next + React Hooks + TypeScript） |
+
+---
 
 ## 快速开始
 
-环境要求：Node.js ≥ 22.16.0（或 ≥ 23.8.0；`node:sqlite` 的 `backup()` 自 22.16 / 23.8 提供）。
+### 1. 安装依赖与生成 Prisma 客户端
 
 ```bash
-# 1. 安装依赖并生成双数据库客户端
 npm ci
 npm run db:generate
+```
 
-# 2. 配置环境变量
-#    .env.local 填入 iFinD refresh_token（可选，不填则使用 Mock 数据）
-#    本地管理员凭据独立于用户数据库：ADMIN_USERNAME=admin
-#    ADMIN_PASSWORD 至少 10 位，ADMIN_SESSION_SECRET 使用随机长字符串
-#    首次使用先初始化种子数据（会通过 iFinD 拉取真实财务数据）
+### 2. 配置环境变量
+
+复制 `.env.example` 为 `.env.local` 并填写必要配置：
+
+```bash
+cp .env.example .env.local
+```
+
+常用环境变量说明：
+
+| 变量 | 说明 |
+| --- | --- |
+| `DATABASE_URL` | 用户库 SQLite 路径（推荐相对路径 `file:./prisma/user.db`） |
+| `BASELINE_DATABASE_URL` | 只读基准库 SQLite 路径（如 `file:./prisma/baseline.db`） |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 本地管理员账号与密码（建议 ≥ 10 位，独立于用户表） |
+| `ADMIN_SESSION_SECRET` | 管理员签名会话密钥（必填随机长字符串） |
+| `SETTINGS_ENCRYPTION_KEY` | 数据库敏感配置（如 `llm_api_key`）AES-256-GCM 加密密钥；未设置时回退使用 `ADMIN_SESSION_SECRET` |
+| `ALLOW_INSECURE_COOKIE` | 仅本地 HTTP 预览时可设为 `true`；生产 HTTPS 环境保持 `false` |
+| `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL_NAME` | OpenAI 兼容模型配置（环境变量优先于页面全局配置） |
+| `LLM_THINKING` / `LLM_TIMEOUT_MS` / `AGENT_MAX_STEPS` | 推理模式（讯飞建议 `disabled`）、单次超时（默认 `30000`ms）、Agent 工具步数上限 |
+| `LLM_ALLOWED_HOSTS` / `DOCUMENT_ALLOWED_HOSTS` | 额外放行的 HTTPS 域名白名单（逗号分隔，禁止通配符与内网地址） |
+| `VISION_MODEL_NAME` | 可选：支持图片/PDF 的视觉模型名称（实验性财务文档提取工具） |
+| `IFIND_REFRESH_TOKEN` | 可选：同花顺 iFinD 刷新令牌（未配置时自动降级至免费公开行情/财报源） |
+| `CORS_ORIGIN` | 可选：显式允许的跨站前端源（逗号分隔；未配置时不下发 `Access-Control-Allow-Origin`） |
+| `RATE_LIMIT_PER_MINUTE` | API 限流阈值（次/分钟/登录账户，默认 `60`） |
+
+### 3. 初始化数据与启动
+
+```bash
+# 可选：初始化种子数据
 npx tsx prisma/seed.ts
 
-# 3. 自动化测试与生产模式启动
+# 质量检查与单元测试
+npm run lint
+npx tsc --noEmit
 npm test
+
+# 生产构建与启动（推荐日常使用）
 npm run build
 npm run start
-# 打开 http://localhost:3000
+# 访问 http://localhost:3000
 
-# 开发模式（每次访问未编译路由会现场编译，较慢，仅开发用）
+# 开发模式
 npm run dev
 ```
 
-## 环境变量
+---
 
-| 变量 | 说明 | 所在文件 |
+## 双数据库架构
+
+系统将只读基准档案与用户研究数据物理分离：
+
+| 数据库 | 用途 | 访问模式 |
 | --- | --- | --- |
-| `DATABASE_URL` | 用户库 SQLite 路径（建议相对路径 `file:./prisma/user.db`） | `.env` / `.env.production` |
-| `BASELINE_DATABASE_URL` | 基准库 SQLite 路径（运行时带 `mode=ro`） | `.env` / `.env.production` |
-| `ADMIN_USERNAME` | 本地管理员登录名，默认 `admin`，不依赖用户数据库 | `.env.local` |
-| `ADMIN_PASSWORD` | 本地管理员密码，至少 10 位 | `.env.local` |
-| `ADMIN_SESSION_SECRET` | 管理员签名会话密钥，请使用随机长字符串 | `.env.local` |
-| `ALLOW_INSECURE_COOKIE` | 仅本地 HTTP 预览可设为 `true`；生产必须保持 HTTPS | `.env.local` |
-| `IFIND_REFRESH_TOKEN` | 同花顺 iFinD refresh_token（**切勿提交**） | `.env.local` |
-| `IFIND_BASE_URL` / `IFIND_TOKEN_PATH` | iFinD 接口地址与 token 路径 | `.env` |
-| `DEEPSEEK_API_KEY` | DeepSeek API Key，用于 AI 归因 / 公告信号（可选） | `.env.local` |
-| `LLM_*` | 通用 OpenAI 兼容配置（baseUrl/model/key），优先级高于旧 `DEEPSEEK_*` 变量 | `.env.local` |
-| `CORS_ORIGIN` | CORS 白名单（多域名逗号分隔） | `.env` / `.env.production` |
-| `RATE_LIMIT_PER_MINUTE` | API 速率限制（次/分钟/登录账户；课堂同局域网演示可调高） | `.env` |
-| `HEALTHCHECK_USERNAME` | Windows 发布健康检查的登录用户名，需与 `HEALTHCHECK_PASSWORD` 同时设置 | 私有部署配置 |
-| `MAX_IMPORT_BYTES` | 导入文件大小上限 | `.env` |
-| `VERIFY_CALCULATION` | 计算校验开关 | `.env` |
+| `prisma/baseline.db` | 基准公司档案（供新注册账号复制初始化） | **只读**（文件只读属性 + SQLite `mode=ro`） |
+| `prisma/user.db` | 用户账户、会话、各账号独立的标的/假设/报告/经营模型/公告/对话/设置 | 可读写（启动自动启用 `WAL`、`busy_timeout=5000`、`synchronous=NORMAL`） |
 
-## 双库架构
-
-用户使用数据与基准公司档案**物理分离**：
-
-| 数据库 | 内容 | 权限 |
-| --- | --- | --- |
-| `prisma/baseline.db` | 基准公司档案（财务、行情、行业、估值参数） | **只读** |
-| `prisma/user.db` | 账号、会话、各账号独立的公司档案、估值与研究数据 | 可读写 |
-
-### 账号与数据隔离
-
-- `/` 是公开介绍页；注册、登录后进入 `/home`。`/dashboard` 会跳转到 `/home`，其余终端页面与数据 API 都要求有效登录会话。
-- 登录和注册仅使用用户名与密码，不要求邮箱；用户名统一转为小写，`admin` 为独立管理员保留名。
-- 每个账号首次注册时会从只读基准库创建一份独立公司清单。公司修改、研究记录及智能体 API 配置按账号隔离。
-- 旧版数据库中的无账号归属记录会继续保留，但不会自动显示给新账号或被转交给第一个注册者。
-- 登录使用 SQLite 持久化会话、HttpOnly Cookie 与 scrypt 密码哈希；生产部署需使用 HTTPS。本地管理员使用独立环境变量与签名会话，不依赖用户数据库。
-
-基准库只读采用三层保护：文件只读属性（`attrib +R`）→ SQLite `mode=ro` 连接 → Web 写接口全部返回 403。
-
-> `companyId` 为跨库引用（无外键约束），由应用层保证一致性。
-
-## 估值计算核心（DCF 引擎）
-
-核心代码：`src/lib/dcf.ts`（计算引擎）、`src/lib/monte-carlo.ts`（模拟）、`src/lib/valuation-validation.ts`（交叉验证）、`src/types/dcf.ts`（类型）。
-
-### baseFcf 的五种候选口径
-
-财务字段来源（iFinD）：归母净利润 `e0`、经营现金流 `cfo`、资本开支 `capex`、折旧摊销 `da`。
-
-| 方案 | 公式 | 大白话 |
-| --- | --- | --- |
-| 当年实际值（默认） | `CFO − Capex` | 经营赚到的现金 − 投出去的钱 |
-| 无派现口径 | `E0 + D&A − Capex` | 净利润加回折旧摊销，剔除偶发 |
-| 中位数 | `(实际值 + 无派现口径) / 2` | 平滑异常波动 |
-| 剔除金融类后 | `实际值 × 0.73` | 金融子公司现金流约占 27% |
-| 剔除营运资本释放后 | `实际值 × 0.69` | 营运资本释放不可持续 |
-
-### 20 年三阶段推演
-
-```
-第 1–5 年：增速 g1    第 6–10 年：增速 g2    第 11–20 年：增速 g3
-FCF_t = FCF_{t-1} × (1 + g_t)
-分红_t = FCF_t × 派现率（1–10 年 payoutRate1，11–20 年 payoutRate2）
-留存累积_t = 留存累积_{t-1} × 1.02 + 留存_t   （留存现金按 2% 复利）
-```
-
-### 终值与两套估值口径
-
-终值用 **Gordon 永续增长模型**，有防御处理（`Ke ≤ g` 时退化为 50 倍封顶）：
-
-- **口径 A · 股东回报口径（推荐）**：以第 20 年分红为永续起点，`股权价值 = PV(显性期分红) + PV(TV分红) + PV(留存累积) + 净现金`
-- **口径 B · 原版 FCF 口径**：以第 20 年 FCF 为永续起点，`股权价值 = PV(20年FCF) + PV(TV_FCF) + 净现金`
-
-折现率直接用股权要求回报率 `Ke`（本系统为股权 DCF，`WACC ≈ Ke`，无债务权重）。
-
-### 逆向 DCF（隐含终局利润 L）
-
-```
-隐含终值 = 市值 − 净现金 − PV(显性期)
-L = 隐含终值 × (r − g) / (1 + g)
-```
-
-衍生指标：`L/E3`（终局利润是第 3 年的几倍）、`L/E0`、隐含 CAGR = (L/E3)^(1/17) − 1、隐含 Ke（与设定 Ke 偏差 ±10% 内视为"自洽"）。
-
-### 蒙特卡洛模拟
-
-对 5 个关键参数正态采样（mulberry32 可复现，种子 42），重跑 10000 次完整 DCF：
-
-| 参数 | 标准差 σ | 截断 |
-| --- | --- | --- |
-| g1/g2/g3 | max(0.005, \|μ\|×30%) | 不截断 |
-| 永续 g | max(0.003, \|μ\|×30%) | [−5%, +5%] |
-| Ke | 0.015 | [5%, 30%] |
-
-输出 P5/P25/中位数/P75/P95、均值标准差、`pricePercentile`（市价在分布中的百分位，越高越贵）与直方图。
-
-### 敏感性矩阵与诊断标签
-
-确定性三变量扫描（r 8–12% / ExitPE 5–9 / g −1%~3%）→ 隐含 L；再按规则贴标签：
-
-| 标签 | 条件 |
-| --- | --- |
-| 绿灯双低·容错增厚 | L/E3 < 30 且 隐含CAGR < 过渡增速 − 5% |
-| 绿灯·预期已装满 | L/E3 < 30 且 \|隐含CAGR − 过渡增速\| ≤ 5% |
-| 红灯·退出倍数高 | L/E3 ≥ 30 |
-| 红灯·预期落空 | 其他 |
-
-叙事分级另有：现金覆盖型（净现金 > 市值）、业务负定价（L/E3 < 0）、高增长透支（L/E3 > 40）、需重审 Ke（Gordon 不自洽）。
-
-## 公告智能体
-
-按需模式：用户对某公司点击"拉取公告并分析" → 从巨潮资讯（cninfo）抓取近 30 天公告 → PDF 文本提取 + 标题规则分类 → LLM 生成结构化信号（超预期/符合/低于 + 建议调整字段）→ 入库展示。**只生成信号，不自动改假设。**
-
-- **数据链路**：`src/lib/announcement/cninfo-client.ts`（巨潮 API）→ `parser.ts`（pdf-parse 提取 + 关键词分类）→ `analyzer.ts`（LLM 信号）→ `sync-service.ts`（共享服务）→ `src/app/api/announcements/*`
-- **幂等**：`@@unique([companyId, code])`，重复触发 `added=0`
-- **降级**：未配置 LLM Key 时正常入库、`llmReady:false`、信号跳过；扫描件/超大 PDF 只入库不分析；单公告失败不影响整批（`failed` 列表返回）
-- **成本控制**：仅规则命中的类别调 LLM；rawText 截断 6000 字符；PDF > 5000KB 跳过
-- **依赖注意**：`pdf-parse` 必须钉 **1.1.1**（2.x 为 TS 重写版，导出结构不兼容）；`next.config.mjs` 已将其外部化防打包崩溃
-- **实现状态（2026-10-09）**：已端到端验证——格力电器(000651.SZ)、华域汽车(600741.SH) 真实拉取入库，幂等与分类筛选正常
-- 备选数据源实测结论：上交所 SSE 接口可用（沪市补充/交叉验证）；深交所 SZSE 按股过滤不可靠，不建议直连，巨潮为主源
-
-## 基准库维护
-
-基准库只读，公司档案增删改与行情刷新统一通过管理脚本（唯一写入口）：
+基准库维护统一通过命令行脚本执行（唯一写入口）：
 
 ```bash
-npx tsx scripts/manage-baseline.ts list              # 列出基准公司
-npx tsx scripts/manage-baseline.ts add company.json  # 新增公司（{company, assumptions} 结构）
-npx tsx scripts/manage-baseline.ts update <id|ticker> company.json  # 更新档案
-npx tsx scripts/manage-baseline.ts delete <id|ticker>               # 删除（级联清理用户数据）
-npx tsx scripts/manage-baseline.ts import export.json # 批量导入（文件由 GET /api/export 生成）
-npx tsx scripts/manage-baseline.ts sync-market        # 行情同步（写 PriceSnapshot + 刷新现价）
+npx tsx scripts/manage-baseline.ts list
+npx tsx scripts/manage-baseline.ts add company.json
+npx tsx scripts/manage-baseline.ts update <id|ticker> company.json
+npx tsx scripts/manage-baseline.ts delete <id|ticker>
+npx tsx scripts/manage-baseline.ts import export.json
+npx tsx scripts/manage-baseline.ts sync-market
 ```
 
-脚本写入期间临时解除基准库只读属性，完成后自动恢复。`api/import` 与 `api/cron/sync-market` 已停用，统一走脚本。
+其他常用运维脚本（见 `scripts/`）：
+- `scripts/sync-initial-companies.ts`：同步初始基准标的
+- `scripts/repair-legacy-user-schema.mjs`：旧版用户库表结构修复
+- `scripts/provision-admin.ts`：管理员初始化辅助
+- `scripts/dedupe-price-snapshots.ts`：清理重复历史行情快照
+- `scripts/package-windows-release.mjs`：打包 Windows Standalone 发布包
 
-## 数据备份与恢复
+---
 
-- 导出全部标的（公司 + 假设 + 快照）：`GET /api/export`，可直接 `import` 恢复
-- 数据库文件备份：复制 `prisma/user.db`（用户数据）与 `prisma/baseline.db`（基准数据）
-- 历史迁移备份位于 `prisma/backup/`
+## 安全设计
 
-## 部署（阿里云 ECS）
+- **鉴权与多租户隔离**：公开页仅限 `/`、`/sign-in`、`/sign-up`、`/admin-setup`；所有业务路由与 API 经 `guardRequest` 强制会话校验，标的读写按 `userId` 严格隔离。
+- **账号级 LLM 配置与密钥加密**：数据库存储的 `llm_api_key` 按账号独立隔离（`user:<userId>:llm_*`）并使用 `AES-256-GCM` 加密落盘，前端不回显明文，非管理员不暴露服务端环境变量密钥掩码与端点。
+- **CSRF 与安全头**：所有写接口（`POST`/`PUT`/`PATCH`/`DELETE`）在 `guardRequest` 中统一校验 `Origin` / `Referer` 同源或白名单；全站启用 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`、`Permissions-Policy` 及 `Content-Security-Policy`。
+- **SSRF 防护**：远程 LLM 端点与公告文档下载经 `validateRemoteUrl` + `safeRemoteFetch` 严格校验 HTTPS、域名白名单、DNS 解析结果禁私有/保留/映射 IP 段，并禁止重定向。
 
-`deploy/` 目录提供完整部署脚本：
+---
 
-| 文件 | 作用 |
-| --- | --- |
-| `deploy/init-server.sh` | 服务器首次初始化：Node 22、PM2、Nginx、Git、防火墙、Certbot |
-| `deploy/deploy.sh` | 一键部署：拉代码 → 装依赖 → Prisma generate → db push → build → PM2 重启 |
-| `deploy/nginx.conf` | Nginx 反代配置：80 端口、安全头、静态缓存、gzip、健康检查 |
+## 部署指南
 
-生产进程由 PM2 托管（`ecosystem.config.cjs`）：`next start -p 3000`，仅监听 127.0.0.1（公网经 Nginx 反代访问），日志写入 `logs/`。
+### Linux / ECS（PM2 + Nginx）
+
+- `deploy/init-server.sh`：初始化服务器环境（Node 22、PM2、Nginx、Certbot 等）
+- `deploy/deploy.sh`：拉取代码、安装依赖、生成 Prisma 客户端、构建并重启 PM2
+- `deploy/nginx.conf`：Nginx 反向代理配置（含 HTTPS、静态资源安全头保留，以及仅针对 `/api/agent/chat` 关闭 `proxy_buffering` 保障 SSE 流式输出）
+- `ecosystem.config.cjs`：PM2 托管配置（监听 `127.0.0.1:3000`）
+
+### Windows Standalone 发布
+
+- `deploy/windows-release.ps1` / `deploy/windows-https.ps1`：Windows 发布构建、健康检查与 HTTPS 配置脚本
+
+---
 
 ## 目录结构
 
-```
-prisma/
-  schema.prisma         # 用户库模型（含 Announcement / AnnouncementSignal）
-  schema-base.prisma    # 基准库模型（Company）
-  seed.ts               # 种子初始化（iFinD 真实财务）
-scripts/
-  manage-baseline.ts    # 基准库维护脚本（唯一写入口）
-  migrate-split-db.ts   # 单库→双库迁移脚本（一次性）
-  sync-initial-companies.ts  # 初始标的同步
-src/
-  app/api/              # Next.js API 路由（companies / dcf / simulation / validation / ifind / announcements / agent / export）
-  app/                  # 页面：公开落地页、账号首页、(terminal) 估值终端、公司报告、公告中心与智能体
-  lib/                  # 业务逻辑：dcf / monte-carlo / valuation-validation / operating-* / market-quote* / auth / data-source / announcement/
-  components/           # 图表与验证组件
-  types/dcf.ts          # DCF 类型定义
-deploy/                 # ECS 部署脚本
+```text
+ValueInsight/
+├── AGENTS.md                 # 仓库级开发与 AI 协作强制规则（变更必须记入 changes.md）
+├── changes.md                # 项目变更日志（时间倒序）
+├── prisma/
+│   ├── schema.prisma         # 用户库 Prisma Schema
+│   ├── schema-base.prisma    # 基准库 Prisma Schema（只读）
+│   └── seed.ts               # 种子数据脚本
+├── src/
+│   ├── app/                  # App Router 页面与 API 路由
+│   │   ├── (terminal)/       # 登录态终端工作台（看板/公司报告/模型编辑/公告/智能体/设置）
+│   │   ├── api/              # REST / SSE 接口（auth/companies/dcf/validation/announcements/agent/ifind/news 等）
+│   │   └── admin/            # 管理员控制台
+│   ├── components/           # 通用组件与按需加载的 ECharts 图表组件
+│   ├── lib/                  # 核心引擎（dcf/operating/monte-carlo/announcement/agent/security/data-source）
+│   └── types/                # TypeScript 类型定义
+├── tests/                    # node:test 自动化测试套件
+├── scripts/                  # 数据库维护、迁移与打包脚本
+├── deploy/                   # Linux / Windows 部署脚本与 Nginx 配置
+└── docs/                     # 估值方法论、连通性与升级文档
 ```
 
-## 安全说明
+---
 
-- `.env` / `.env.local` / 数据库文件 / 生成代码均已在 `.gitignore` 中忽略，不会提交
-- iFinD refresh_token / LLM API Key 仅服务端读取，前端不回显明文（LLM key 仅显示前后 4 位掩码）
-- 用户输入（时间线内容等）入库前做 XSS 转义
-- 全站安全响应头：X-Frame-Options DENY（防点击劫持）、nosniff、Referrer-Policy、Permissions-Policy
+## 文档与规范
+
+- [AGENTS.md](AGENTS.md)：仓库级强制规则（任何文件改动须同步记录至 `changes.md`）
+- [changes.md](changes.md)：版本与日常变更记录
+- [docs/valuation-methodology.md](docs/valuation-methodology.md)：估值方法论说明
+- [docs/valuation-logic-and-sensitivity.md](docs/valuation-logic-and-sensitivity.md)：估值逻辑与敏感性分析说明
+- [docs/settings-dcf-data-audit.md](docs/settings-dcf-data-audit.md)：DCF 数据口径与核验说明
+- [docs/CONNECTIVITY.md](docs/CONNECTIVITY.md)：外部数据源与网络连通性说明
+- [docs/UPGRADE.md](docs/UPGRADE.md)：升级说明与迁移注意事项

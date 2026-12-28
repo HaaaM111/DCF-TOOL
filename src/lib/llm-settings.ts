@@ -1,13 +1,14 @@
 /**
  * LLM 配置存储（数据库层）
  * ------------------------------------------------------------------
- * 页面配置写入 AppSetting KV 表（服务端存储，key 不明文回显）；
+ * 页面配置按账号隔离写入 AppSetting KV 表（服务端加密存储，key 不明文回显）；
  * 读取优先级：环境变量（LLM_*） > 数据库 > 默认值。
  * key 掩码：仅显示前 4 + 后 4 字符，杜绝明文回传。
  */
 import { prisma } from "@/lib/prisma";
 import type { LlmConfig } from "@/lib/ai-client";
 import { writeAppSetting } from "@/lib/app-setting-write";
+import { decryptSecret, encryptSecret } from "@/lib/security/secret-box";
 
 export const LLM_SETTING_KEYS = {
   baseUrl: "llm_base_url",
@@ -31,7 +32,7 @@ function mapSettingsRows(
   const map = new Map(rows.map((r) => [r.key, r.value]));
   return {
     baseUrl: map.get(scopedKey(LLM_SETTING_KEYS.baseUrl, userId)) || undefined,
-    apiKey: map.get(scopedKey(LLM_SETTING_KEYS.apiKey, userId)) || undefined,
+    apiKey: decryptSecret(map.get(scopedKey(LLM_SETTING_KEYS.apiKey, userId))) || undefined,
     model: map.get(scopedKey(LLM_SETTING_KEYS.model, userId)) || undefined,
     thinking:
       (map.get(scopedKey(LLM_SETTING_KEYS.thinking, userId)) as LlmConfig["thinking"]) ||
@@ -66,7 +67,7 @@ export async function readLlmDbSettings(
   return scoped;
 }
 
-/** 写入页面配置（按账号隔离）：空字符串/undefined 表示删除该项 */
+/** 写入页面配置（按账号隔离 + AES-256-GCM 加密密钥）：空字符串/undefined 表示删除该项 */
 export async function writeLlmDbSettings(
   cfg: {
     baseUrl?: string;
@@ -77,9 +78,10 @@ export async function writeLlmDbSettings(
   userId?: string,
   db: SettingsDb = prisma,
 ): Promise<void> {
+  const rawKey = cfg.apiKey?.trim() || undefined;
   const writes: [string, string | undefined][] = [
     [scopedKey(LLM_SETTING_KEYS.baseUrl, userId), cfg.baseUrl?.trim() || undefined],
-    [scopedKey(LLM_SETTING_KEYS.apiKey, userId), cfg.apiKey?.trim() || undefined],
+    [scopedKey(LLM_SETTING_KEYS.apiKey, userId), rawKey ? encryptSecret(rawKey) : undefined],
     [scopedKey(LLM_SETTING_KEYS.model, userId), cfg.model?.trim() || undefined],
     [scopedKey(LLM_SETTING_KEYS.thinking, userId), cfg.thinking?.trim() || undefined],
   ];

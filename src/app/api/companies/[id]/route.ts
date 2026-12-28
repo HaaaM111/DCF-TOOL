@@ -197,10 +197,12 @@ export async function DELETE(req: NextRequest) {
       where: { ticker: existing.ticker, id: { not: id } },
     }),
   ]);
+  const reportIds = reports.map((r) => r.id);
+  const validationDetailKeys = reportIds.map((rid) => `validation_details:${rid}`);
   await prisma.$transaction([
     // 1. 估值验证结果（挂在估值报告下）
     prisma.validationResult.deleteMany({
-      where: { reportId: { in: reports.map((r) => r.id) } },
+      where: { reportId: { in: reportIds } },
     }),
     // 2. 估值报告留痕
     prisma.valuationReport.deleteMany({ where: { companyId: id } }),
@@ -218,14 +220,21 @@ export async function DELETE(req: NextRequest) {
     prisma.peerValuation.deleteMany({ where: { companyId: id } }),
     // 8. 历史估值
     prisma.historicalValuation.deleteMany({ where: { companyId: id } }),
+    // 9. 公告（外键级联删除 AnnouncementSignal）与智能体对话记录
+    prisma.announcement.deleteMany({ where: { companyId: id } }),
+    prisma.agentConversation.deleteMany({ where: { companyId: id } }),
+    // 10. 挂在 AppSetting 下的标的专属配置与审计记录
     prisma.appSetting.deleteMany({
       where: { OR: [
         { key: activeOperatingKey(id) },
+        { key: `financial_metrics:${id}` },
         { key: { startsWith: operatingRevisionPrefix(id) } },
         { key: { startsWith: operatingPublicationPrefix(id) } },
+        { key: { startsWith: `agent_run:${id}:` } },
+        ...(validationDetailKeys.length ? [{ key: { in: validationDetailKeys } }] : []),
       ] },
     }),
-    // 9. 公司档案本身
+    // 11. 公司档案本身
     prisma.company.delete({ where: { id } }),
   ]);
 

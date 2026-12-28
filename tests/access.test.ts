@@ -97,7 +97,7 @@ test("company access is scoped to the account except for administrators", () => 
   assert.deepEqual(companyTickerWhere(adminRequest, "600104.SH"), { ticker: "600104.SH" });
 });
 
-test("same-origin checks reject cross-site mutations", () => {
+test("same-origin checks reject cross-site mutations", async () => {
   const request = new NextRequest("https://localhost:3000/api/auth/signout", {
     headers: { origin: "https://evil.invalid", host: "localhost:3000" },
   });
@@ -106,6 +106,21 @@ test("same-origin checks reject cross-site mutations", () => {
   assert.equal(isSameOriginRequest(new NextRequest(request.url, {
     headers: { origin: "https://localhost:3000", host: "localhost:3000" },
   }), "https://localhost:3000"), true);
+
+  // guardRequest blocks cross-origin mutations via Origin or Referer with 403 CSRF_FORBIDDEN
+  const csrfByOrigin = await guardRequest(new NextRequest("https://localhost:3000/api/agent/config", {
+    method: "POST",
+    headers: { origin: "https://evil.invalid", host: "localhost:3000" },
+  }));
+  assert.equal(csrfByOrigin?.status, 403);
+  assert.equal((await csrfByOrigin?.json()).code, "CSRF_FORBIDDEN");
+
+  const csrfByReferer = await guardRequest(new NextRequest("https://localhost:3000/api/companies/c1", {
+    method: "DELETE",
+    headers: { referer: "https://evil.invalid/attack", host: "localhost:3000" },
+  }));
+  assert.equal(csrfByReferer?.status, 403);
+  assert.equal((await csrfByReferer?.json()).code, "CSRF_FORBIDDEN");
 });
 
 test("server Zod gate rejects malicious keys and out-of-range query input", async () => {

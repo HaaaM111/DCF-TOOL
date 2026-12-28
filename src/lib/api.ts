@@ -1,10 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "./rate-limit";
-import { attachAuthenticatedUser, getSessionUser } from "./auth";
+import { attachAuthenticatedUser, getSessionUser, isSameOriginRequest } from "./auth";
+
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 function getAllowedOrigins(): string[] {
   const raw = process.env.CORS_ORIGIN ?? "";
   return raw.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+function extractRequestOrigin(req: NextRequest): string | null {
+  const origin = req.headers.get("origin");
+  if (origin) return origin;
+  const referer = req.headers.get("referer");
+  if (!referer) return null;
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return referer;
+  }
+}
+
+export function isAllowedMutationOrigin(req: NextRequest): boolean {
+  if (!MUTATING_METHODS.has(req.method.toUpperCase())) return true;
+  const origin = extractRequestOrigin(req);
+  if (!origin) return true;
+  if (isSameOriginRequest(req, origin)) return true;
+  const allowed = getAllowedOrigins();
+  return allowed.includes(origin);
 }
 
 export function applyCors(res: NextResponse, origin?: string): NextResponse {
@@ -60,6 +83,9 @@ export function jsonOk<T>(data: T, status = 200): NextResponse {
 export async function guardRequest(req: NextRequest): Promise<NextResponse | null> {
   const preflight = handleCorsPreflight(req);
   if (preflight) return preflight;
+  if (!isAllowedMutationOrigin(req)) {
+    return jsonError("请求来源无效", 403, "CSRF_FORBIDDEN");
+  }
   const user = await getSessionUser(req);
   if (!user) return jsonError("请先登录后继续", 401, "UNAUTHENTICATED");
   attachAuthenticatedUser(req, user);

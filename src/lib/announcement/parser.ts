@@ -1,4 +1,4 @@
-import { safeRemoteFetch } from "@/lib/security/urls";
+import { normalizeDocumentUrl, safeRemoteFetch } from "@/lib/security/urls";
 /**
  * 公告解析模块：PDF 文本提取 + 标题关键词分类
  * ------------------------------------------------------------------
@@ -32,7 +32,8 @@ export async function extractPdfText(
   if (!url) return null;
   if (sizeKb && sizeKb > MAX_PDF_SIZE_KB) return null;
   try {
-    const res = await safeRemoteFetch(url, { signal: AbortSignal.timeout(30000) }, "document");
+    const normalized = normalizeDocumentUrl(url);
+    const res = await safeRemoteFetch(normalized, { signal: AbortSignal.timeout(30000) }, "document");
     if (!res.ok) return null;
     if(Number(res.headers.get("content-length"))>MAX_PDF_SIZE_KB*1024)return null;
     const reader=res.body?.getReader();if(!reader)return null;const chunks:Uint8Array[]=[];let length=0;
@@ -41,7 +42,8 @@ export async function extractPdfText(
     const data = await pdfParse(buf);
     const text = (data.text ?? "").trim();
     return text.length > MIN_TEXT_CHARS ? text.slice(0, MAX_TEXT_CHARS) : null;
-  } catch {
+  } catch (err) {
+    console.warn("[announcement/parser] PDF 提取失败:", err instanceof Error ? err.message : err);
     return null;
   }
 }

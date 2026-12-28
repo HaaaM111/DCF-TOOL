@@ -1,9 +1,45 @@
 "use client";
 
 import { useEffect, useRef, type ComponentProps } from "react";
-import ReactECharts from "echarts-for-react";
+import ReactEChartsCore from "echarts-for-react/lib/core";
+import * as echarts from "echarts/core";
+import {
+  BarChart,
+  CandlestickChart,
+  HeatmapChart,
+  LineChart,
+  PieChart,
+  ScatterChart,
+} from "echarts/charts";
+import {
+  DataZoomComponent,
+  GridComponent,
+  LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  TooltipComponent,
+  VisualMapComponent,
+} from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
 import { useTheme } from "@/app/providers";
 import { terminalPalette } from "@/lib/terminal-palette";
+
+echarts.use([
+  BarChart,
+  CandlestickChart,
+  HeatmapChart,
+  LineChart,
+  PieChart,
+  ScatterChart,
+  DataZoomComponent,
+  GridComponent,
+  LegendComponent,
+  MarkAreaComponent,
+  MarkLineComponent,
+  TooltipComponent,
+  VisualMapComponent,
+  CanvasRenderer,
+]);
 
 function chartTheme(dark: boolean) {
   const palette = terminalPalette[dark ? "dark" : "light"];
@@ -32,9 +68,9 @@ function chartTheme(dark: boolean) {
 const darkTheme = chartTheme(true);
 const lightTheme = chartTheme(false);
 
-export default function TerminalChart(props: ComponentProps<typeof ReactECharts>) {
+export default function TerminalChart(props: Omit<ComponentProps<typeof ReactEChartsCore>, "echarts">) {
   const { mode } = useTheme();
-  const chart = useRef<ReactECharts>(null);
+  const chart = useRef<ReactEChartsCore>(null);
 
   useEffect(() => {
     const element = chart.current?.getEchartsInstance().getDom();
@@ -45,8 +81,9 @@ export default function TerminalChart(props: ComponentProps<typeof ReactECharts>
   }, []);
 
   return (
-    <ReactECharts
+    <ReactEChartsCore
       {...props}
+      echarts={echarts}
       ref={chart}
       className={["terminal-chart", props.className].filter(Boolean).join(" ")}
       theme={mode === "dark" ? darkTheme : lightTheme}

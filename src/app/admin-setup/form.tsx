@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import BrandLogo from "@/components/brand-logo";
 import PasswordInput from "@/components/password-input";

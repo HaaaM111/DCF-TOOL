@@ -202,9 +202,8 @@ model PriceSnapshot {
   volume     Float    // 成交量（股）
   companyId  String? // 引用基准库 Company.id（跨库，无外键，可空）
 
-  // 同一股票同一交易日只存一条
+  // 同一股票同一交易日只存一条（唯一索引已覆盖 [ticker, date] 查询）
   @@unique([ticker, date])
-  @@index([ticker, date])
 }
 
 // ============================================================

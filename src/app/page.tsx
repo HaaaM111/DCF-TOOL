@@ -1,5 +1,6 @@
 import Link from "next/link";
 import BrandLogo from "@/components/brand-logo";
+import "./landing.css";
 
 const stack = ["Next.js", "React", "TypeScript", "Node.js", "Prisma", "SQLite"];
 

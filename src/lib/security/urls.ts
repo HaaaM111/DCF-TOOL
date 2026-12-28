@@ -15,6 +15,18 @@ export function isBlockedAddress(address: string, family: number): boolean {
 }
 const hosts = (raw = "") => raw.split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
 
+/**
+ * 兼容已落库的旧版巨潮静态 PDF 链接（http://static.cninfo.com.cn/ → https://），
+ * 其他域名保持原样交由 validateRemoteUrl 严格校验 HTTPS。
+ */
+export function normalizeDocumentUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^http:\/\/static\.cninfo\.com\.cn\//i.test(trimmed)) {
+    return `https://${trimmed.slice("http://".length)}`;
+  }
+  return trimmed;
+}
+
 export function validateRemoteUrl(raw: string, kind: "llm" | "document" = "llm"): URL {
   const u = new URL(raw);
   const allowed = kind === "llm"

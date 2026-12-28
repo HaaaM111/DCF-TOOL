@@ -1,9 +1,14 @@
 "use client";
 
-import ReactECharts from "@/components/terminal-chart";
+import dynamic from "next/dynamic";
 import { useTheme } from "@/app/providers";
 import { terminalPalette } from "@/lib/terminal-palette";
 import type { SensitivityHeatmapCell } from "@/lib/valuation-validation";
+
+const ReactECharts = dynamic(() => import("@/components/terminal-chart"), {
+  ssr: false,
+  loading: () => <div className="flex h-[280px] items-center justify-center text-xs text-terminal-muted">正在载入图表…</div>,
+});
 
 export function PeerCompareChart({ methods }: {
   methods: { name: string; count: number; current: number | null; mean: number | null; median: number | null }[];

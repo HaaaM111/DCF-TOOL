@@ -2,11 +2,11 @@ import "server-only";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { createLlmModel,llmTimeoutMs,type LlmConfig } from "@/lib/ai-client";
-import { safeRemoteFetch } from "@/lib/security/urls";
+import { normalizeDocumentUrl, safeRemoteFetch } from "@/lib/security/urls";
 const documentSchema=z.object({fields:z.array(z.object({name:z.string().max(100),value:z.number().finite().nullable(),unit:z.string().max(40),period:z.string().max(60),page:z.number().int().min(1).max(100),evidence:z.string().max(1000),confidence:z.number().min(0).max(1)})).max(100),warnings:z.array(z.string().max(500)).max(10)});
 export async function parseFinancialDocument(url:string,cfg:LlmConfig,signal:AbortSignal){
   if(!process.env.VISION_MODEL_NAME)return {experimental:true,status:"unavailable",reason:"尚未配置经验证的视觉模型 VISION_MODEL_NAME，当前文本模型不能处理图片/PDF"};
-  const res=await safeRemoteFetch(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(llmTimeoutMs())])},"document");
+  const res=await safeRemoteFetch(normalizeDocumentUrl(url),{signal:AbortSignal.any([signal,AbortSignal.timeout(llmTimeoutMs())])},"document");
   if(!res.ok)throw Error("文档下载失败");
   const type=(res.headers.get("content-type")||"").split(";")[0];
   if(!["application/pdf","image/png","image/jpeg","image/webp"].includes(type))throw Error("仅接受PDF/PNG/JPEG/WebP");

@@ -26,12 +26,15 @@ function resolveSqliteUrl(url: string | undefined): string | undefined {
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
   prismaBase: BasePrismaClient | undefined;
+  sqliteConfigured?: boolean;
 };
+
+const userDbUrl = resolveSqliteUrl(process.env.DATABASE_URL);
 
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
-    datasources: { db: { url: resolveSqliteUrl(process.env.DATABASE_URL) } },
+    datasources: { db: { url: userDbUrl } },
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 
@@ -43,6 +46,24 @@ export const prismaBase =
     },
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
+
+// SQLite 并发性能与锁等待调优（仅针对可写用户库；构建阶段跳过以免提前打开连接）
+if (
+  !globalForPrisma.sqliteConfigured &&
+  userDbUrl?.startsWith("file:") &&
+  process.env.NEXT_PHASE !== "phase-production-build"
+) {
+  globalForPrisma.sqliteConfigured = true;
+  void (async () => {
+    try {
+      await prisma.$queryRaw`PRAGMA journal_mode = WAL`;
+      await prisma.$queryRaw`PRAGMA busy_timeout = 5000`;
+      await prisma.$queryRaw`PRAGMA synchronous = NORMAL`;
+    } catch {
+      // 只读或测试环境下忽略 PRAGMA 失败，交由默认连接配置处理
+    }
+  })();
+}
 
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.prisma = prisma;

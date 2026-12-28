@@ -25,7 +25,7 @@ import AppHeader from "@/components/app-header";
 import { useMarketQuotes } from "@/components/use-market-quotes";
 import { marketQuoteCaption, marketQuotePrice } from "@/lib/market-quote";
 import { useWorkspace } from "@/app/providers";
-import type { ColumnsType, ColumnType } from "antd/es/table";
+import type { ColumnType } from "antd/es/table";
 import type { PrimaryValuation } from "@/lib/primary-valuation";
 
 /** 标的类型（与 API 返回一致） */

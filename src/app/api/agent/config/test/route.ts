@@ -1,12 +1,12 @@
 import { configSchema } from "@/lib/agent/schemas";
 import { validateRemoteUrl } from "@/lib/security/urls";
 /**
- * POST /api/agent/config/test —— LLM 连通性诊断
+ * POST /api/agent/config/test —— LLM 连通性诊断（按账号隔离）
  * ------------------------------------------------------------------
  * 目的：把「超时 / 网络错误」这类模糊报错变成可定位的结论。
  * 用当前配置（或本次提交的临时配置）发一次最小请求，返回：
  *   ok / 耗时 ms / 模型回复片段，或失败的具体原因（超时、DNS、401、404…）。
- * 不写库；body 中的 apiKey 为空时回退到数据库/环境变量已存配置。
+ * 不写库；body 中的 apiKey 为空时回退到当前账号已存配置或环境变量。
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
       thinking: cfg.thinking ?? "未设置",
       sample: result.content.slice(0, 60),
     });
-  } catch (e) {
+  } catch {
     return jsonOk({
       ok: false,
       elapsedMs: Date.now() - startedAt,

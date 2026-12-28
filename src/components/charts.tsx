@@ -1,12 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { Segmented } from "antd";
 import { aggregatePriceBars, type PriceBar, type PricePeriod } from "@/lib/price-candles";
 import { useTheme } from "@/app/providers";
 import { terminalPalette } from "@/lib/terminal-palette";
-import ReactECharts from "@/components/terminal-chart";
 import type { MonteCarloResult, ValueComposition } from "@/types/dcf";
+
+const ReactECharts = dynamic(() => import("@/components/terminal-chart"), {
+  ssr: false,
+  loading: () => <div className="flex h-[280px] items-center justify-center text-xs text-terminal-muted">正在载入图表…</div>,
+});
 
 /** 价值构成环形图（终值 / 显性期 / 留存现金 / 净现金） */
 export function ValueDonut({ comp }: { comp: ValueComposition }) {

@@ -1,27 +1,21 @@
-import { tickerSchema } from "@/lib/validation";
 /**
- * iFinD 数据代理路由（统一入口，分流模式）
- * GET /api/ifind/quote?ticker=xxx       —— 最新行情（东财 → iFinD → mock）
- * GET /api/ifind/financials?ticker=xxx  —— 财务数据（iFinD → 东财 → mock）
- * GET /api/ifind/company?ticker=xxx     —— 行情+财务合并（新增标的用）
- * GET /api/ifind/history?ticker=xxx&start=YYYY-MM-DD&end=YYYY-MM-DD  —— 历史行情（东财 → iFinD → 空）
- *
- * 响应统一带 source（ifind | eastmoney | mock）与 mock 布尔标记；
- * 财务数据兜底不完整时带 incomplete 标记。
- *
- * 安全：Token 仅在服务端使用，绝不返回前端；所有外部响应经 Zod 校验后再返回。
+ * iFinD 数据代理路由（动态子操作）
+ * 注：/api/ifind/quote 与 /api/ifind/financials 由同名静态路由直接处理。
+ * 本动态路由负责：
+ * - GET /api/ifind/company?ticker=xxx                                 —— 行情+财务合并（新增标的用）
+ * - GET /api/ifind/history?ticker=xxx&start=YYYY-MM-DD&end=YYYY-MM-DD —— 历史行情（东财 → iFinD → 空）
  */
 import { NextRequest } from "next/server";
+import { tickerSchema } from "@/lib/validation";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
 import { getAuthenticatedUserId, isAdministrator } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
-  resolveQuote,
-  resolveFinancials,
   resolveCompanyData,
   resolvePriceHistory,
   type HistoryBar,
 } from "@/lib/data-source";
+import { persistPriceSnapshots } from "@/lib/price-snapshot-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,21 +38,6 @@ export async function GET(req: NextRequest) {
 
   try {
     switch (action) {
-      case "quote": {
-        const { data, source } = await resolveQuote(ticker);
-        return jsonOk({ data, source, mock: source === "mock" });
-      }
-
-      case "financials": {
-        const { data, source } = await resolveFinancials(ticker);
-        return jsonOk({
-          data,
-          source,
-          mock: source === "mock",
-          incomplete: data.incomplete ?? false,
-        });
-      }
-
       case "company": {
         const { data, source } = await resolveCompanyData(ticker);
         return jsonOk({
@@ -92,7 +71,7 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * 将历史行情批量写入 PriceSnapshot（UPSERT，同一 ticker+date 去重）
+ * 将历史行情批量写入 PriceSnapshot（按 ticker+date 去重，单事务分批提交）
  */
 async function saveHistory(
   ticker: string,
@@ -102,26 +81,13 @@ async function saveHistory(
 ) {
   if (!bars.length) return;
 
-  // 查找对应 companyId（仅当前账号，管理员可跨账号）
   const company = await prisma.company.findFirst({
     where: { ticker, ...(isAdmin ? {} : { userId }) },
     select: { id: true },
   });
   if (!company) return;
 
-  for (const bar of bars) {
-    await prisma.priceSnapshot.upsert({
-      where: { ticker_date: { ticker, date: new Date(bar.date) } },
-      update: { close: bar.close, volume: bar.volume ?? 0 },
-      create: {
-        ticker,
-        date: new Date(bar.date),
-        close: bar.close,
-        volume: bar.volume ?? 0,
-        companyId: company.id,
-      },
-    });
-  }
+  await persistPriceSnapshots(ticker, bars, company.id);
 }
 
 export async function OPTIONS(req: NextRequest) {
