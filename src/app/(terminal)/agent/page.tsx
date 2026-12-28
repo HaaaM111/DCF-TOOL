@@ -87,6 +87,7 @@ interface CfgState {
   hasKey: boolean;
   keyMasked: string;
   source: "env" | "db" | "none";
+  canManage?: boolean;
 }
 
 export default function AgentPage() {
@@ -240,23 +241,6 @@ export default function AgentPage() {
       }
     },
     [companies],
-  );
-
-  /** 追加对话记录（失败静默，不影响对话本身） */
-  const saveConversations = useCallback(
-    async (msgs: { role: "user" | "assistant"; content: string }[]) => {
-      if (!companyId) return;
-      try {
-        await fetch("/api/agent/conversations", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ companyId, messages: msgs }),
-        });
-      } catch {
-        /* 落库失败不阻塞对话 */
-      }
-    },
-    [companyId],
   );
 
   /** 从 URL 参数恢复标的（如从公告中心「去智能体分析」跳转）；仅首次生效，切换标的不受 URL 残留影响 */
@@ -526,9 +510,11 @@ export default function AgentPage() {
               : "未配置 API"}
           </Tag>
           {activeHistory && <span className={styles.historyCount}>{activeHistory.count} 条历史消息</span>}
-          <Button icon={<SettingOutlined />} aria-label="配置智能体 API" onClick={openConfig}>
-            <span className="hidden sm:inline">API 配置</span>
-          </Button>
+          {cfg?.canManage && (
+            <Button icon={<SettingOutlined />} aria-label="配置智能体 API" onClick={openConfig}>
+              <span className="hidden sm:inline">API 配置</span>
+            </Button>
+          )}
         </header>
 
         {cfg && !cfg.hasKey && (
@@ -537,7 +523,11 @@ export default function AgentPage() {
               type="warning"
               showIcon
               message="LLM API 未配置，智能体暂不可用"
-              description="点击右上角「API 配置」填写 OpenAI 兼容接口的 Base URL、API Key 与 Model。公告采集与看板不受影响。"
+              description={
+                cfg.canManage
+                  ? "点击右上角「API 配置」填写 OpenAI 兼容接口的 Base URL、API Key 与 Model。公告采集与看板不受影响。"
+                  : "请联系管理员配置全局 LLM API。公告采集与看板不受影响。"
+              }
             />
           </div>
         )}

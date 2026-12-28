@@ -10,6 +10,7 @@ import { validateRemoteUrl } from "@/lib/security/urls";
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
+import { isAdministrator } from "@/lib/auth";
 import { chatCompletion, resolveLlmConfig } from "@/lib/ai-client";
 import { readLlmDbSettings } from "@/lib/llm-settings";
 
@@ -19,6 +20,9 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
+  if (!isAdministrator(req)) {
+    return jsonError("仅管理员可测试全局 LLM 配置", 403, "FORBIDDEN");
+  }
 
   let body: { baseUrl?: string; apiKey?: string; model?: string; thinking?: string } = {};
   try {
@@ -82,7 +86,7 @@ export async function POST(req: NextRequest) {
       thinking: cfg.thinking ?? "未设置",
       sample: result.content.slice(0, 60),
     });
-  } catch (e) {
+  } catch {
     return jsonOk({
       ok: false,
       elapsedMs: Date.now() - startedAt,

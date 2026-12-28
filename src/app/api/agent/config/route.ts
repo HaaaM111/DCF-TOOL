@@ -8,6 +8,7 @@ import { validateRemoteUrl } from "@/lib/security/urls";
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
+import { isAdministrator } from "@/lib/auth";
 import { getLlmConfigFromEnv } from "@/lib/ai-client";
 import {
   readLlmDbSettings,
@@ -23,24 +24,29 @@ export async function GET(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
 
+  const canManage = isAdministrator(req);
   const db = await readLlmDbSettings();
   const env = getLlmConfigFromEnv();
   const source = configSource(db);
   const activeKey = source === "env" ? env.apiKey : source === "db" ? db.apiKey : "";
 
   return jsonOk({
-    baseUrl: env.baseUrl || db.baseUrl || "",
+    baseUrl: canManage ? env.baseUrl || db.baseUrl || "" : "",
     model: env.model || db.model || "",
-    thinking: env.thinking || db.thinking || "",
+    thinking: canManage ? env.thinking || db.thinking || "" : "",
     hasKey: !!activeKey,
-    keyMasked: maskKey(activeKey),
+    keyMasked: canManage ? maskKey(activeKey) : "",
     source,
+    canManage,
   });
 }
 
 export async function POST(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
+  if (!isAdministrator(req)) {
+    return jsonError("仅管理员可修改全局 LLM 配置", 403, "FORBIDDEN");
+  }
 
   let body: { baseUrl?: string; apiKey?: string; model?: string; thinking?: string };
   try {
@@ -81,6 +87,7 @@ export async function POST(req: NextRequest) {
     hasKey: !!activeKey,
     keyMasked: maskKey(activeKey),
     source,
+    canManage: true,
   });
 }
 

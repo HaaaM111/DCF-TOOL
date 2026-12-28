@@ -13,6 +13,7 @@ import { getOperatingHistory } from "@/lib/operating-model-store";
 import { resolvePriceHistory } from "@/lib/data-source";
 import { fetchTencentPriceHistory } from "@/lib/tencent-client";
 import { mainlandCloseWindow } from "@/lib/peer-selection";
+import { persistPriceSnapshots } from "@/lib/price-snapshot-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,6 +63,10 @@ export async function GET(req: NextRequest) {
       historyBars = tencentBars;
       historySource = "tencent";
     }
+  }
+  if (historyBars.length > 0) {
+    // 回写行情缓存，减少后续重复请求外部行情源（写入失败不影响本次响应）
+    void persistPriceSnapshots(company.ticker, historyBars, id).catch(() => {});
   }
   const prices = [...new Map([...savedPrices, ...historyBars]
     .map((row) => [row.date, row])).values()].sort((a, b) => a.date.localeCompare(b.date));

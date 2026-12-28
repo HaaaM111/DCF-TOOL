@@ -188,14 +188,21 @@ export async function DELETE(req: NextRequest) {
   if (!existing) return jsonError("标的不存在", 404, "NOT_FOUND");
 
   // 级联清理关联数据（用户库各表无物理外键，需按引用关系手动删除）
-  const reports = await prisma.valuationReport.findMany({
-    where: { companyId: id },
-    select: { id: true },
-  });
+  const [reports, sharedTickerCount] = await Promise.all([
+    prisma.valuationReport.findMany({
+      where: { companyId: id },
+      select: { id: true },
+    }),
+    prisma.company.count({
+      where: { ticker: existing.ticker, id: { not: id } },
+    }),
+  ]);
+  const reportIds = reports.map((r) => r.id);
+  const validationDetailKeys = reportIds.map((rid) => `validation_details:${rid}`);
   await prisma.$transaction([
     // 1. 估值验证结果（挂在估值报告下）
     prisma.validationResult.deleteMany({
-      where: { reportId: { in: reports.map((r) => r.id) } },
+      where: { reportId: { in: reportIds } },
     }),
     // 2. 估值报告留痕
     prisma.valuationReport.deleteMany({ where: { companyId: id } }),
@@ -205,20 +212,29 @@ export async function DELETE(req: NextRequest) {
     prisma.companySnapshot.deleteMany({ where: { companyId: id } }),
     // 5. 时间线笔记
     prisma.timelineEntry.deleteMany({ where: { companyId: id } }),
-    // 6. 价格快照（companyId 可空，需一并清理）
-    prisma.priceSnapshot.deleteMany({ where: { companyId: id } }),
+    // 6. 价格快照：仅当无其他用户持有同一标的时清理，避免误删共享行情
+    ...(sharedTickerCount === 0
+      ? [prisma.priceSnapshot.deleteMany({ where: { companyId: id } })]
+      : []),
     // 7. 同行对比
     prisma.peerValuation.deleteMany({ where: { companyId: id } }),
     // 8. 历史估值
     prisma.historicalValuation.deleteMany({ where: { companyId: id } }),
+    // 9. 公告（外键级联删除 AnnouncementSignal）与智能体对话记录
+    prisma.announcement.deleteMany({ where: { companyId: id } }),
+    prisma.agentConversation.deleteMany({ where: { companyId: id } }),
+    // 10. 挂在 AppSetting 下的标的专属配置与审计记录
     prisma.appSetting.deleteMany({
       where: { OR: [
         { key: activeOperatingKey(id) },
+        { key: `financial_metrics:${id}` },
         { key: { startsWith: operatingRevisionPrefix(id) } },
         { key: { startsWith: operatingPublicationPrefix(id) } },
+        { key: { startsWith: `agent_run:${id}:` } },
+        ...(validationDetailKeys.length ? [{ key: { in: validationDetailKeys } }] : []),
       ] },
     }),
-    // 9. 公司档案本身
+    // 11. 公司档案本身
     prisma.company.delete({ where: { id } }),
   ]);
 

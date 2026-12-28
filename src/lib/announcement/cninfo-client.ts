@@ -6,7 +6,7 @@
  *     （注：/new/data/sse_stock.json 已 404，不依赖股票列表文件）
  *   - 公告查询：POST /new/hisAnnouncement/query
  *     stock 参数逗号需 URL 编码（URLSearchParams 自动处理）
- *   - PDF 全文：http://static.cninfo.com.cn/ + adjunctUrl
+ *   - PDF 全文：https://static.cninfo.com.cn/ + adjunctUrl
  * 安全设计：仅服务端使用；响应用 zod 校验，字段漂移时在此单点兜底。
  */
 import { z } from "zod";
@@ -135,7 +135,7 @@ export async function fetchAnnouncements(
         announcementId: String(a.announcementId),
         title: a.announcementTitle,
         publishAt: a.announcementTime ? new Date(a.announcementTime) : new Date(),
-        pdfUrl: adjunct ? `http://static.cninfo.com.cn/${adjunct}` : "",
+        pdfUrl: adjunct ? `https://static.cninfo.com.cn/${adjunct.replace(/^\/+/, "")}` : "",
         secCode: a.secCode ?? secCode,
         secName: a.secName ?? "",
         adjunctSizeKb: typeof a.adjunctSize === "number" ? a.adjunctSize : Number(a.adjunctSize ?? 0),

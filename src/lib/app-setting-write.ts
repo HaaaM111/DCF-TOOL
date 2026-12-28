@@ -4,10 +4,20 @@ import type { Prisma } from "@/generated/prisma/client";
 
 type SettingsWriter = Pick<Prisma.TransactionClient, "appSetting" | "$queryRaw" | "$executeRaw">;
 
+const hasIdColumnCache = new WeakMap<object, boolean>();
+
+async function appSettingHasIdColumn(db: SettingsWriter): Promise<boolean> {
+  const cached = hasIdColumnCache.get(db as object);
+  if (cached !== undefined) return cached;
+  const columns = await db.$queryRaw<{ name: string }[]>`PRAGMA table_info("AppSetting")`;
+  const hasId = columns.some(({ name }) => name === "id");
+  hasIdColumnCache.set(db as object, hasId);
+  return hasId;
+}
+
 /** Existing SQLite archives may retain an independent required row ID alongside the unique key. */
 export async function writeAppSetting(db: SettingsWriter, key: string, value: string, keepExisting = false) {
-  const columns = await db.$queryRaw<{ name: string }[]>`PRAGMA table_info("AppSetting")`;
-  if (!columns.some(({ name }) => name === "id")) {
+  if (!(await appSettingHasIdColumn(db))) {
     await db.appSetting.upsert({ where: { key }, create: { key, value }, update: keepExisting ? {} : { value } });
     return;
   }

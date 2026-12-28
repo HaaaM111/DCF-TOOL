@@ -11,7 +11,6 @@ import {
   Divider,
   Tag,
   Alert,
-  Statistic,
   Typography,
   App,
   Spin,
@@ -27,87 +26,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import SupplementalFinancials from "@/components/supplemental-financials";
 import AppHeader from "@/components/app-header";
 import { ClickPowerUp } from "@/components/evil-buttons/click-powerup";
-import { ValueDonut } from "@/components/charts";
 import type { DcfOutput } from "@/types/dcf";
 import { cashFlowFromReport, type AnnualCashFlow } from "@/lib/annual-cash-flow";
 import type { CompanyData } from "@/lib/data-source";
 import { financialFieldLabels, requiredAutofillFields } from "@/lib/financial-data-quality";
+import { defaultFormState as defaults, type FormState } from "./types";
+import ModelResultTab from "./result-tab";
 
 const { Text } = Typography;
-
-interface FormState {
-  name: string;
-  ticker: string;
-  currentPrice: number;
-  shares: number;
-  cash: number;
-  debt: number;
-  netCashAdj: number;
-  e0: number;
-  revenue: number;
-  bookValue: number;
-  cfo: number;
-  capex: number;
-  da: number;
-  industry: string;
-  fxRate: number;
-  kd: number;
-  taxRate: number;
-  baseFcf: number;
-  g1: number;
-  g2: number;
-  g3: number;
-  perpetualG: number;
-  ke: number;
-  payoutRate1: number;
-  payoutRate2: number;
-  e1: number;
-  e2: number;
-  e3: number;
-  reverseR: number;
-  exitPe: number;
-  transitionG: number;
-  terminalProfitEst: number;
-  crpName: string;
-  crpBps: number;
-}
-
-const defaults: FormState = {
-  name: "",
-  ticker: "",
-  currentPrice: 0,
-  shares: 0,
-  cash: 0,
-  debt: 0,
-  netCashAdj: 0,
-  e0: 0,
-  revenue: 0,
-  bookValue: 0,
-  cfo: 0,
-  capex: 0,
-  da: 0,
-  industry: "",
-  fxRate: 1,
-  kd: 0.036,
-  taxRate: 0.2,
-  baseFcf: 0,
-  g1: 0.04,
-  g2: 0.025,
-  g3: 0.016,
-  perpetualG: 0.012,
-  ke: 0.12,
-  payoutRate1: 0.5,
-  payoutRate2: 0.7,
-  e1: 0,
-  e2: 0,
-  e3: 0,
-  reverseR: 0.1,
-  exitPe: 7,
-  transitionG: 0.05,
-  terminalProfitEst: 0,
-  crpName: "",
-  crpBps: 0,
-};
 
 function ModelEditContent() {
   const router = useRouter();
@@ -231,14 +157,16 @@ function ModelEditContent() {
     })();
   }, [editId]);
 
-  // URL 预填：?ticker=600104.SH 自动抓取
+  // URL 预填：?ticker=600104.SH 自动抓取（仅首次触发）
+  const prefillTicker = editId ? null : params?.get("ticker");
+  const prefilledRef = useRef(false);
+  const fetchBasicsRef = useRef<(tickerOverride?: string) => Promise<void>>(async () => {});
   useEffect(() => {
-    if (editId) return;
-    const tickerParam = params?.get("ticker");
-    if (!tickerParam) return;
-    setForm((f) => ({ ...f, ticker: tickerParam }));
-    fetchBasics(tickerParam);
-  }, []);
+    if (!prefillTicker || prefilledRef.current) return;
+    prefilledRef.current = true;
+    setForm((f) => ({ ...f, ticker: prefillTicker }));
+    void fetchBasicsRef.current(prefillTicker);
+  }, [prefillTicker]);
 
   // 派生：净现金、市值
   const derived = useMemo(() => {
@@ -314,6 +242,7 @@ function ModelEditContent() {
       if (request === latestRequest.current) setFetchingBasics(false);
     }
   };
+  fetchBasicsRef.current = fetchBasics;
 
   // 选中股票后自动触发抓取
   const handleStockSelect = (ticker: string) => {
@@ -527,9 +456,6 @@ function ModelEditContent() {
       </div>
     );
 
-  const f = calc?.forward;
-  const r = calc?.reverse;
-  const g = calc?.gordon;
   const fairKe = form.ke + form.crpBps / 10000;
 
   return (
@@ -922,105 +848,13 @@ function ModelEditContent() {
               key: "result",
               label: "估值结果",
               children: (
-                <div className="grid min-w-0 gap-3">
-                  {calc && (
-                    <Card size="small" className="terminal-kpis">
-                      <Row gutter={[12, 12]} align="middle">
-                        <Col xs={12} lg={6}>
-                          <Statistic
-                            title="目标价"
-                            value={f?.adjustedTargetPrice}
-                            precision={2}
-                            prefix="¥"
-                          />
-                          <div className={f && f.adjustedUpside >= 0 ? "font-mono txt-pos" : "font-mono txt-neg"}>
-                            上涨空间 {f?.adjustedUpside.toFixed(1)}%
-                          </div>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                          <Statistic
-                            title="隐含终局现金流 L"
-                            value={r?.l}
-                            precision={1}
-                            suffix="亿"
-                          />
-                          <div className="text-xs text-terminal-muted">
-                            终局现金流 / E3 = {r?.lE3.toFixed(2)}x ｜ 17 年折算 {r?.impliedCagr.toFixed(1)}%
-                          </div>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                          <Statistic
-                            title="隐含 Ke vs 正向 Ke"
-                            value={r?.impliedKe}
-                            precision={3}
-                            suffix=""
-                            styles={{ content: { color: g?.isConsistent ? "var(--pos-green)" : "var(--neg-red)" } }}
-                          />
-                          <div className="text-xs">
-                            正向 Ke {(form.ke * 100).toFixed(1)}% ｜{" "}
-                            <span className={g?.isConsistent ? "txt-pos" : "txt-neg"}>
-                              {g?.isConsistent ? "自洽" : `不自治(${g?.deviation.toFixed(0)}%)`}
-                            </span>
-                          </div>
-                        </Col>
-                        <Col xs={12} lg={6}>
-                          <Statistic
-                            title="CRP 幅度"
-                            value={form.crpBps}
-                            suffix="bps"
-                          />
-                          <div className="text-xs text-terminal-muted">
-                            公允 Ke ≈ {(fairKe * 100).toFixed(2)}%
-                          </div>
-                        </Col>
-                      </Row>
-                    </Card>
-                  )}
-                  <Card size="small" title="估值结果 · 价值构成" extra={calcLoading ? <Spin size="small" /> : null}>
-                    {calc && f ? (
-                      <>
-                        <ValueDonut comp={f.composition} />
-                        <Divider />
-                        <Row gutter={[8, 8]}>
-                          <Col span={12}>
-                            <Statistic title="显性期现值" value={f.pvExplicitFcf} precision={1} suffix="亿" />
-                          </Col>
-                          <Col span={12}>
-                            <Statistic title="永续价值现值" value={f.pvTerminal} precision={1} suffix="亿" />
-                          </Col>
-                          <Col span={12}>
-                            <Statistic title="留存现金累积" value={f.pvRetained} precision={1} suffix="亿" />
-                          </Col>
-                          <Col span={12}>
-                            <Statistic title="净现金" value={f.composition.netCash} precision={1} suffix="亿" />
-                          </Col>
-                        </Row>
-                        <Divider />
-                        <Statistic
-                          title="DCF 实体价值 EV"
-                          value={f.originalEv}
-                          precision={1}
-                          suffix="亿"
-                        />
-                        <div className="text-xs text-terminal-muted mt-1">
-                          股权价值 = EV + 净现金 = {f.adjustedEquityValue.toFixed(1)} 亿
-                        </div>
-                      </>
-                    ) : (
-                      <div className="text-center text-terminal-muted py-12">
-                        填写基础财务与估值假设后查看实时结果
-                      </div>
-                    )}
-                  </Card>
-                  {g && !g.isConsistent && (
-                    <Alert
-                      type="error"
-                      showIcon
-                      title="Gordon 镜像不自洽"
-                      description={g.reason}
-                    />
-                  )}
-                </div>
+                <ModelResultTab
+                  calc={calc}
+                  calcLoading={calcLoading}
+                  ke={form.ke}
+                  crpBps={form.crpBps}
+                  fairKe={fairKe}
+                />
               ),
             },
           ]}

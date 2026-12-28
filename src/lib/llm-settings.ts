@@ -8,6 +8,7 @@
 import { prisma } from "@/lib/prisma";
 import type { LlmConfig } from "@/lib/ai-client";
 import { writeAppSetting } from "@/lib/app-setting-write";
+import { decryptSecret, encryptSecret } from "@/lib/security/secret-box";
 
 export const LLM_SETTING_KEYS = {
   baseUrl: "llm_base_url",
@@ -24,7 +25,7 @@ export async function readLlmDbSettings(): Promise<Partial<LlmConfig>> {
   const map = new Map(rows.map((r) => [r.key, r.value]));
   return {
     baseUrl: map.get(LLM_SETTING_KEYS.baseUrl) || undefined,
-    apiKey: map.get(LLM_SETTING_KEYS.apiKey) || undefined,
+    apiKey: decryptSecret(map.get(LLM_SETTING_KEYS.apiKey)) || undefined,
     model: map.get(LLM_SETTING_KEYS.model) || undefined,
     thinking: (map.get(LLM_SETTING_KEYS.thinking) as LlmConfig["thinking"]) || undefined,
   };
@@ -37,9 +38,10 @@ export async function writeLlmDbSettings(cfg: {
   model?: string;
   thinking?: string;
 }): Promise<void> {
+  const rawKey = cfg.apiKey?.trim() || undefined;
   const writes: [string, string | undefined][] = [
     [LLM_SETTING_KEYS.baseUrl, cfg.baseUrl?.trim() || undefined],
-    [LLM_SETTING_KEYS.apiKey, cfg.apiKey?.trim() || undefined],
+    [LLM_SETTING_KEYS.apiKey, rawKey ? encryptSecret(rawKey) : undefined],
     [LLM_SETTING_KEYS.model, cfg.model?.trim() || undefined],
     [LLM_SETTING_KEYS.thinking, cfg.thinking?.trim() || undefined],
   ];

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import AppHeader from "@/components/app-header";
 import { getSessionUserFromToken, SESSION_COOKIE } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import "./admin.css";
 
 export const dynamic = "force-dynamic";
 
