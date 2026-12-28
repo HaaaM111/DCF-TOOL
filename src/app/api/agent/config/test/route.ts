@@ -1,16 +1,16 @@
 import { configSchema } from "@/lib/agent/schemas";
 import { validateRemoteUrl } from "@/lib/security/urls";
 /**
- * POST /api/agent/config/test —— LLM 连通性诊断
+ * POST /api/agent/config/test —— LLM 连通性诊断（按账号隔离）
  * ------------------------------------------------------------------
  * 目的：把「超时 / 网络错误」这类模糊报错变成可定位的结论。
  * 用当前配置（或本次提交的临时配置）发一次最小请求，返回：
  *   ok / 耗时 ms / 模型回复片段，或失败的具体原因（超时、DNS、401、404…）。
- * 不写库；body 中的 apiKey 为空时回退到数据库/环境变量已存配置。
+ * 不写库；body 中的 apiKey 为空时回退到当前账号已存配置或环境变量。
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
-import { isAdministrator } from "@/lib/auth";
+import { getAuthenticatedUserId } from "@/lib/auth";
 import { chatCompletion, resolveLlmConfig } from "@/lib/ai-client";
 import { readLlmDbSettings } from "@/lib/llm-settings";
 
@@ -20,9 +20,6 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
-  if (!isAdministrator(req)) {
-    return jsonError("仅管理员可测试全局 LLM 配置", 403, "FORBIDDEN");
-  }
 
   let body: { baseUrl?: string; apiKey?: string; model?: string; thinking?: string } = {};
   try {
@@ -35,9 +32,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return jsonError("配置参数无效", 422, "VALIDATION_ERROR");
   body = parsed.data;
   try { if (body.baseUrl) validateRemoteUrl(body.baseUrl); } catch { return jsonError("不受信任的服务地址",422,"INVALID_ENDPOINT"); }
-  const previous = await readLlmDbSettings();
-  if (body.baseUrl && body.baseUrl !== previous.baseUrl && !body.apiKey) return jsonError("更换端点必须重新提供该端点的密钥",422,"KEY_BINDING_REQUIRED");
-  const dbCfg = await readLlmDbSettings();
+  const dbCfg = await readLlmDbSettings(getAuthenticatedUserId(req));
+  if (body.baseUrl && body.baseUrl !== dbCfg.baseUrl && !body.apiKey) return jsonError("更换端点必须重新提供该端点的密钥",422,"KEY_BINDING_REQUIRED");
   // 本次提交的配置优先（apiKey 留空表示沿用已存 key）
   const merged = {
     baseUrl: body.baseUrl?.trim() || dbCfg.baseUrl,

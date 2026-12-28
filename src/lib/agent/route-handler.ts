@@ -7,7 +7,7 @@ import { createUIMessageStream,createUIMessageStreamResponse,streamText,stepCoun
 import { randomUUID } from "node:crypto";
 import { guardRequest,jsonError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { companyAccessWhere } from "@/lib/auth";
+import { companyAccessWhere, getAuthenticatedUserId } from "@/lib/auth";
 import { assumptionsSchema,companySchema } from "@/lib/validation";
 import { chatCompletion,createLlmModel,resolveLlmConfig,SERVICE_UNAVAILABLE } from "@/lib/ai-client";
 import { readLlmDbSettings } from "@/lib/llm-settings";
@@ -35,7 +35,7 @@ export async function handleAgentChat(req:NextRequest){
   const assumptions = aa.success ? aa.data : null;
   const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
   const operatingInput = primary.kind === "operating" ? await getOperatingRevision(companyId, primary.publication.revision) : null;
-  let cfg;try{cfg=resolveLlmConfig(await readLlmDbSettings());}catch{return jsonError("LLM配置地址不受信任",422);}
+  let cfg;try{cfg=resolveLlmConfig(await readLlmDbSettings(getAuthenticatedUserId(req)));}catch{return jsonError("LLM配置地址不受信任",422);}
   if(!cfg)return jsonError(SERVICE_UNAVAILABLE,503,"LLM_UNAVAILABLE");
   const metrics=await readMetrics(companyId);
   const announcements=await prisma.announcement.findMany({where:{companyId},orderBy:{publishAt:"desc"},take:5,select:{title:true,publishAt:true,rawText:true}});

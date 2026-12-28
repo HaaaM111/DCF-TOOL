@@ -13,9 +13,8 @@
 - **公告 PDF 正文提取 HTTPS 修复**：
   - 将巨潮资讯公告客户端拼接的 `pdfUrl` 由 `http://static.cninfo.com.cn/...` 升级为 `https://static.cninfo.com.cn/...`，修复与 `safeRemoteFetch` 强制 HTTPS 校验冲突导致 `extractPdfText` 静默返回 `null` 的问题。
   - 新增 `normalizeDocumentUrl`，兼容历史上已落库的 `http://static.cninfo.com.cn/` 公告链接，同时保持其他非 HTTPS 域名严格拦截；在 PDF 解析失败时记录警告日志。
-- **全局 LLM 配置管理员鉴权与密钥加密落库**：
-  - 新增 `src/lib/security/secret-box.ts`，基于 `AES-256-GCM`（优先使用 `SETTINGS_ENCRYPTION_KEY`，未配置时回退至 `ADMIN_SESSION_SECRET`）加密数据库中的 `llm_api_key`，兼容读取历史明文记录并防密文篡改。
-  - `POST /api/agent/config` 与 `POST /api/agent/config/test` 强制限制为管理员权限（非管理员返回 `403 FORBIDDEN`）；`GET /api/agent/config` 对非管理员仅返回就绪状态与 `canManage: false`，隐藏掩码密钥与服务地址；智能体页面仅向管理员展示「API 配置」入口。
+- **LLM 配置账号隔离与密钥加密落库**：
+  - 合并主分支按账号隔离存储（`user:<userId>:llm_*`）机制，并叠加新增的 `src/lib/security/secret-box.ts`，基于 `AES-256-GCM`（优先使用 `SETTINGS_ENCRYPTION_KEY`，未配置时回退至 `ADMIN_SESSION_SECRET`）加密数据库中的 `llm_api_key`，兼容读取历史明文记录并防密文篡改；非管理员不暴露服务端环境变量密钥掩码与端点。
 - **写接口 CSRF 防护与安全响应头收敛**：
   - 在 `guardRequest` 中为所有写请求（`POST`/`PUT`/`PATCH`/`DELETE`）增加 `Origin` / `Referer` 同源或白名单校验，拒绝跨站写请求（`403 CSRF_FORBIDDEN`）。
   - `next.config.mjs` 仅在配置 `CORS_ORIGIN` 时输出 `/api/*` 的 `Access-Control-Allow-Origin` 响应头，并补全兼容 Next.js / Ant Design / ECharts 的 `Content-Security-Policy`。
@@ -58,5 +57,5 @@
 ### 6. 验证情况
 - `npm run lint`：通过（0 error，0 warning）
 - `npx tsc --noEmit`：通过
-- `npm test`：82/82 通过
+- `npm test`：83/83 通过
 - `npm run build`：通过

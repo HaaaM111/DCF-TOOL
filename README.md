@@ -127,7 +127,7 @@ npx tsx scripts/manage-baseline.ts sync-market
 ## 安全设计
 
 - **鉴权与多租户隔离**：公开页仅限 `/`、`/sign-in`、`/sign-up`、`/admin-setup`；所有业务路由与 API 经 `guardRequest` 强制会话校验，标的读写按 `userId` 严格隔离。
-- **管理员权限与密钥加密**：全局 LLM 配置（`POST /api/agent/config`、`/api/agent/config/test`）仅管理员可操作；数据库存储的 `llm_api_key` 使用 `AES-256-GCM` 加密落盘，前端不回显明文且非管理员不暴露掩码与端点。
+- **账号级 LLM 配置与密钥加密**：数据库存储的 `llm_api_key` 按账号独立隔离（`user:<userId>:llm_*`）并使用 `AES-256-GCM` 加密落盘，前端不回显明文，非管理员不暴露服务端环境变量密钥掩码与端点。
 - **CSRF 与安全头**：所有写接口（`POST`/`PUT`/`PATCH`/`DELETE`）在 `guardRequest` 中统一校验 `Origin` / `Referer` 同源或白名单；全站启用 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy`、`Permissions-Policy` 及 `Content-Security-Policy`。
 - **SSRF 防护**：远程 LLM 端点与公告文档下载经 `validateRemoteUrl` + `safeRemoteFetch` 严格校验 HTTPS、域名白名单、DNS 解析结果禁私有/保留/映射 IP 段，并禁止重定向。
 

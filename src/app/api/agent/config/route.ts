@@ -1,14 +1,14 @@
 import { configSchema } from "@/lib/agent/schemas";
 import { validateRemoteUrl } from "@/lib/security/urls";
 /**
- * GET/POST /api/agent/config —— 智能体 LLM 配置读写
+ * GET/POST /api/agent/config —— 智能体 LLM 配置读写（按账号隔离）
  * ------------------------------------------------------------------
- * GET：返回配置状态（baseUrl/model/是否已启用/来源/掩码 key），不回显明文 key
- * POST：写入 AppSetting（服务端存储）；空字符串删除对应项
+ * GET：返回当前账号配置状态（baseUrl/model/是否已启用/来源/掩码 key），不回显明文 key
+ * POST：写入当前账号的 AppSetting（服务端加密存储）；空字符串删除对应项
  */
 import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
-import { isAdministrator } from "@/lib/auth";
+import { getAuthenticatedUserId, isAdministrator } from "@/lib/auth";
 import { getLlmConfigFromEnv } from "@/lib/ai-client";
 import {
   readLlmDbSettings,
@@ -24,29 +24,27 @@ export async function GET(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
 
-  const canManage = isAdministrator(req);
-  const db = await readLlmDbSettings();
+  const isAdmin = isAdministrator(req);
+  const db = await readLlmDbSettings(getAuthenticatedUserId(req));
   const env = getLlmConfigFromEnv();
   const source = configSource(db);
   const activeKey = source === "env" ? env.apiKey : source === "db" ? db.apiKey : "";
+  const exposeKeyMask = source === "db" || isAdmin;
 
   return jsonOk({
-    baseUrl: canManage ? env.baseUrl || db.baseUrl || "" : "",
+    baseUrl: source === "env" && !isAdmin ? db.baseUrl || "" : env.baseUrl || db.baseUrl || "",
     model: env.model || db.model || "",
-    thinking: canManage ? env.thinking || db.thinking || "" : "",
+    thinking: env.thinking || db.thinking || "",
     hasKey: !!activeKey,
-    keyMasked: canManage ? maskKey(activeKey) : "",
+    keyMasked: exposeKeyMask ? maskKey(activeKey) : "",
     source,
-    canManage,
+    canManage: true,
   });
 }
 
 export async function POST(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
-  if (!isAdministrator(req)) {
-    return jsonError("仅管理员可修改全局 LLM 配置", 403, "FORBIDDEN");
-  }
 
   let body: { baseUrl?: string; apiKey?: string; model?: string; thinking?: string };
   try {
@@ -62,7 +60,8 @@ export async function POST(req: NextRequest) {
   if (!parsed.success) return jsonError("配置参数无效", 422, "VALIDATION_ERROR");
   body = parsed.data;
   try { if (body.baseUrl) validateRemoteUrl(body.baseUrl); } catch { return jsonError("不受信任的服务地址",422,"INVALID_ENDPOINT"); }
-  const previous = await readLlmDbSettings();
+  const userId = getAuthenticatedUserId(req);
+  const previous = await readLlmDbSettings(userId);
   if (body.baseUrl && body.baseUrl !== previous.baseUrl && !body.apiKey) return jsonError("更换端点必须重新提供该端点的密钥",422,"KEY_BINDING_REQUIRED");
   try {
     await writeLlmDbSettings({
@@ -70,22 +69,24 @@ export async function POST(req: NextRequest) {
       apiKey: body.apiKey ?? previous.apiKey,
       model: body.model ?? previous.model,
       thinking: body.thinking ?? previous.thinking,
-    });
+    }, userId);
   } catch {
     return jsonError("保存配置失败", 500, "SETTINGS_SAVE_FAILED");
   }
 
-  const db = await readLlmDbSettings();
+  const isAdmin = isAdministrator(req);
+  const db = await readLlmDbSettings(userId);
   const env = getLlmConfigFromEnv();
   const source = configSource(db);
   const activeKey = source === "env" ? env.apiKey : source === "db" ? db.apiKey : "";
+  const exposeKeyMask = source === "db" || isAdmin;
 
   return jsonOk({
-    baseUrl: env.baseUrl || db.baseUrl || "",
+    baseUrl: source === "env" && !isAdmin ? db.baseUrl || "" : env.baseUrl || db.baseUrl || "",
     model: env.model || db.model || "",
     thinking: env.thinking || db.thinking || "",
     hasKey: !!activeKey,
-    keyMasked: maskKey(activeKey),
+    keyMasked: exposeKeyMask ? maskKey(activeKey) : "",
     source,
     canManage: true,
   });
