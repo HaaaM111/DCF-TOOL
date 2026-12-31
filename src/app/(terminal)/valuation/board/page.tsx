@@ -58,7 +58,7 @@ interface Company {
   lastEvalDate: string | null;
 }
 
-/** 基准库档案行类型（只读对照） */
+/** 历史估值参考行类型（只读对照） */
 interface BaselineCompany {
   id: string;
   name: string;
@@ -159,7 +159,8 @@ export default function DashboardPage() {
   const operatingCount = companies.filter((c) => c.primaryValuation.kind === "operating").length;
   const missingCount = companies.filter((c) => c.primaryValuation.kind === "unavailable").length;
 
-  const quadrantCounts = QUADRANTS.map((q) => ({
+  const quadrantCounts = QUADRANTS.map((q,i) => ({
+    label:["预期较低，估值有余地","市场预期较高","期末市盈率偏高","盈利预期未兑现"][i],
     ...q,
     count: companies.filter((c) => c.quadrant === q.key).length,
   }));
@@ -332,7 +333,7 @@ export default function DashboardPage() {
       render: (v: number) => <span>{fmt(v * 100, 2)}%</span>,
     },
     {
-      title: "叙事分级诊断",
+      title: "估值判断",
       dataIndex: "diagnosis",
       width: 132,
       render: (v?: string) => v
@@ -396,7 +397,7 @@ export default function DashboardPage() {
       ),
     },
     {
-      title: "档案市价",
+      title: "估值时股价",
       dataIndex: "currentPrice",
       width: 90,
       className: "font-mono-num",
@@ -446,7 +447,7 @@ export default function DashboardPage() {
       ),
     },
     {
-      title: "E0净利(亿)",
+      title: "基期净利(亿)",
       dataIndex: "e0",
       width: 90,
       className: "font-mono-num",
@@ -454,7 +455,7 @@ export default function DashboardPage() {
       render: (v: number) => <span>{fmt(v, 1)}</span>,
     },
     {
-      title: "营收S0(亿)",
+      title: "基期营收(亿)",
       dataIndex: "revenue",
       width: 100,
       className: "font-mono-num",
@@ -534,7 +535,7 @@ export default function DashboardPage() {
           <Statistic title="待核验" value={missingCount} />
         </section>
 
-        <div className="grid min-w-0 items-start gap-2 xl:grid-cols-[minmax(0,1fr)_264px]">
+        <div className="board-layout grid min-w-0 items-start gap-2 xl:grid-cols-[minmax(0,1fr)_264px]">
         <div className="grid min-w-0 gap-2">
         <Card size="small" className="terminal-watchlist min-w-0" title="估值监控列表"
           extra={
@@ -578,10 +579,11 @@ export default function DashboardPage() {
           />
         </Card>
 
-        <Card size="small" title="基准库档案" extra={<span className="text-xs text-terminal-muted">只读参考</span>}>
+        <Card size="small" title="基准公司对照" extra={<span className="text-xs text-terminal-muted">只读参考</span>}>
           <Table
             rowKey="id"
             columns={baselineColumns.filter(col=>!col.dataIndex || ["name","ticker","currentPrice","e0","revenue"].includes(String(col.dataIndex)))}
+            locale={{emptyText:"暂无基准公司"}}
             dataSource={baselineCompanies}
             loading={baselineLoading}
             scroll={{ x: 460, y: 320 }}
@@ -592,7 +594,7 @@ export default function DashboardPage() {
         </Card>
         </div>
         <aside aria-label="标的监控面板" className="grid min-w-0 grid-cols-1 items-start gap-2">
-        <Card size="small" title="标的快照" className="min-w-0">
+        <Card size="small" title="公司概览" className="min-w-0">
           {selected ? <>
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
               <Link href={`/company/${encodeURIComponent(selected.ticker)}`} className="font-semibold text-terminal-link hover:underline">{selected.name}</Link>
@@ -602,8 +604,8 @@ export default function DashboardPage() {
               <dt>最新市价</dt><dd>{marketQuotePrice(selectedQuote?.price ?? selected.currentPrice, selected.ticker)}
                 <div className="text-[10px] text-terminal-muted">{marketQuoteCaption(selectedQuote, quoteFailed)}</div></dd>
               <dt>主估值</dt><dd>{selected.primaryValuation.kind === "unavailable" ? "待核验" : `${fmt(selected.primaryValuation.price, 2)} ${selected.primaryValuation.kind === "operating" ? selected.primaryValuation.publication.currency : "元"}/股`}</dd>
-              <dt>同日潜在空间</dt><dd className={selected.upside === null || selected.upside === 0 ? undefined : selected.upside > 0 ? "txt-pos" : "txt-neg"}>{selected.upside === null ? "—" : fmtPct(selected.upside)}</dd>
-              <dt>{selectedQuote ? "估算市值" : "档案市值"}</dt><dd>{fmt(selectedMarketCap ?? selected.marketCap)} 亿</dd>
+              <dt>估值日涨跌空间</dt><dd className={selected.upside === null || selected.upside === 0 ? undefined : selected.upside > 0 ? "txt-pos" : "txt-neg"}>{selected.upside === null ? "—" : fmtPct(selected.upside)}</dd>
+              <dt>{selectedQuote ? "估算市值" : "估值时市值"}</dt><dd>{fmt(selectedMarketCap ?? selected.marketCap)} 亿</dd>
               <dt>净现金</dt><dd>{fmt(selected.netCash)} 亿</dd>
               <dt>估值日期</dt><dd>{selected.primaryValuation.kind === "operating" ? selected.primaryValuation.publication.valuationDate : "—"}</dd>
               {selected.primaryValuation.kind === "operating" && <>
@@ -622,7 +624,7 @@ export default function DashboardPage() {
                 onClick={() => setQuadrantFilter(quadrantFilter === quadrant.key ? "" : quadrant.key)}
                 className="flex min-w-0 items-center gap-2 rounded-md border border-terminal-line px-2.5 py-2 text-left text-xs text-terminal-muted hover:bg-terminal-hover hover:text-terminal-ink focus-visible:outline focus-visible:outline-terminal-accent-hover aria-pressed:border-terminal-accent-hover aria-pressed:bg-terminal-hover aria-pressed:text-terminal-ink">
                 <span aria-hidden="true" className={quadrant.color === "green" ? "size-1.5 shrink-0 rounded-full bg-terminal-positive" : "size-1.5 shrink-0 rounded-full bg-terminal-negative"} />
-                <span className="flex-1">{quadrant.key}</span>
+                <span className="flex-1">{quadrant.label}</span>
                 <span className="font-mono text-terminal-ink">{quadrant.count}</span>
               </button>
             ))}

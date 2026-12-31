@@ -231,11 +231,11 @@ export function replay(entries: Entry[], prior?: Book): Book {
 
 export function reviewFlags(position: Position, stock: Stock | undefined, today: string) {
   const flags: string[] = [];
-  if (!stock) flags.push("档案已移除");
+  if (!stock) flags.push("已从自选移除");
   if (position.due <= today) flags.push("复核到期");
   if (position.status !== "维持") flags.push("逻辑" + position.status);
   if (stock && stock.valuation?.revision !== position.checked.valuation?.revision) flags.push("估值已更新");
-  if (stock && stock.eps !== position.checked.eps) flags.push("档案 EPS 变化");
+  if (stock && stock.eps !== position.checked.eps) flags.push("每股收益变化");
   if (stock?.announcement && stock.announcement.id !== position.checked.announcement?.id)
     flags.push("新增公告");
   for (const check of compareChecks(position.plan.checks, position.snapshot, stock)) {

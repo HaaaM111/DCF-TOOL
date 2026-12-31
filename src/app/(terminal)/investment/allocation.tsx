@@ -116,7 +116,7 @@ export function AllocationPanel({
           <div className={s.context}>
             <button disabled={busy || !editing}>保存约束</button>
             <small>
-              {editing ? "保存约束后再试算。" : "行业按当前档案分组。降低上限不会自动卖出已有持仓。"}{" "}
+              {editing ? "保存约束后再试算。" : "按所属行业分组。降低上限不会自动卖出已有持仓。"}{" "}
               观察或失效的计划仍可减仓。
             </small>
           </div>
@@ -157,7 +157,7 @@ export function AllocationPanel({
                 {held.includes(c.ticker) ? " · 持有" : ""}
               </button>
             ))}
-            {!choices.length && <Link href="/valuation/new">添加沪深公司档案 →</Link>}
+            {!choices.length && <Link href="/valuation/new">添加沪深公司 →</Link>}
           </div>
           <div className={s.context}>
             {!book.capital && (

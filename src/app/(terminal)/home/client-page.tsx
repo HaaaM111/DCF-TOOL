@@ -207,7 +207,6 @@ export default function HomePage() {
                               {rank}
                             </span>
                             <div>
-                              <p>{item.source}</p>
                               <small>{newsTime(item.publishedAt)}</small>
                             </div>
                           </div>
@@ -278,7 +277,7 @@ export default function HomePage() {
                     <div>
                       <strong>{item.title}</strong>
                       <small>
-                        {item.source} · {newsTime(item.publishedAt)}
+                        {newsTime(item.publishedAt)}
                       </small>
                     </div>
                   </>
@@ -420,23 +419,23 @@ export default function HomePage() {
               <ClickPowerUp
                 className="home-powerup"
                 accentColor="var(--brand)"
-                onClick={() => router.push("/investment")}
+                onClick={() => router.push("/investment?view=cockpit" + (selectedCompany ? "&ticker="+encodeURIComponent(selectedCompany.ticker) : ""))}
               >
                 投资工作台
               </ClickPowerUp>
               <ClickPowerUp
                 className="home-powerup"
                 accentColor="var(--brand)"
-                onClick={() => router.push("/announcements")}
+                onClick={() => router.push("/investment?view=announcements" + (selectedCompany ? "&ticker="+encodeURIComponent(selectedCompany.ticker) : ""))}
               >
                 公告中心
               </ClickPowerUp>
               <ClickPowerUp
                 className="home-powerup"
                 accentColor="var(--brand)"
-                onClick={() => router.push("/agent")}
+                onClick={() => router.push("/investment?view=agent" + (selectedCompany ? "&ticker="+encodeURIComponent(selectedCompany.ticker) : ""))}
               >
-                智能体对话
+                个股问答
               </ClickPowerUp>
             </nav>
           </section>

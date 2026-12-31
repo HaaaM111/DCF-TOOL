@@ -16,7 +16,7 @@ export function marketQuotePrice(price: number, ticker: string) {
 }
 
 export function marketQuoteCaption(quote: MarketQuote | null | undefined, failed: boolean) {
-  if (!quote) return failed ? "行情暂不可用 · 档案价" : "档案价";
+  if (!quote) return failed ? "行情暂不可用 · 估值时股价" : "估值时股价";
   const detail = quote.kind === "snapshot"
     ? `${quote.date} ${quote.timestamp.slice(11, 19)}`
     : `${quote.date} 收盘`;

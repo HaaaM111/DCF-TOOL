@@ -21,7 +21,7 @@ const fields = [
   ["payout", "分红率 %", 0, 100],
   ["shares", "预测股本 · 亿股", 0.0001, 1000000],
   ["hurdle", "要求年化价差 %", 0, 100],
-  ["exitPE", "退出 PE · 倍", 0.01, 500],
+  ["exitPE", "期末市盈率 · 倍", 0.01, 500],
 ] as const;
 const axes = [
   ["volume", "销量"],
@@ -315,7 +315,7 @@ function Compare({ data: d }: { data: Screen }) {
       )}
       <p>
         所需 EPS = 报价 × (1 + {num(d.inputs.hurdle)}%) ^ 剩余年数 ÷ {num(d.inputs.exitPE)} 倍
-        PE。仅计价格变化，不含分红。已到期的年度留空，基年亏损时不算增速。退出倍数与回报要求可在业务驱动中调整。
+        PE。仅计价格变化，不含分红。已到期的年度留空，基年亏损时不算增速。期末市盈率与回报要求可在业务驱动中调整。
       </p>
     </>
   );
@@ -374,7 +374,7 @@ function Review({ data: d, apply }: { data: Screen; apply: (v: Drivers) => void 
         <small>积累 3 个独立年度且税率可换算后提供纠偏草稿。需人工确认后保存。</small>
       )}
       <h3>
-        版本档案 <small>只读快照 · 归母净利润单位为亿元</small>
+        历史版本 <small>只读快照 · 归母净利润单位为亿元</small>
       </h3>
       {d.versions.length === 0 ? (
         <p>保存第一版后，监控简报扫描到新财报时会按已保存的假设滚动预测。</p>

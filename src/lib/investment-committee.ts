@@ -292,7 +292,7 @@ export function meeting(
   if (data.matched < 2) blockers.push("可比较的同业因子不足两项");
   if (own?.profit == null || own.profit <= 0) blockers.push("归母净利缺失或非正，需复核市盈率假设");
   if (p && forecast && forecast.annualized * 100 + 1e-8 < p.plan.forecast.hurdle)
-    blockers.push("情景年化回报低于计划门槛");
+    blockers.push("情景年化回报低于目标年化收益率");
   if (valuation?.gap != null && valuation.gap <= 0) blockers.push("同日估值未高于市价");
   if (!aligned && (!relative || !q || relative.date !== q.date || relative.close !== q.price))
     blockers.push("缺少与报价对齐的估值依据");
@@ -314,7 +314,7 @@ export function meeting(
     valuation?.gap != null &&
     valuation.gap > 0
   )
-    blockers.push("主估值与同行折算方向不一致，请复核增长和退出倍数");
+    blockers.push("主估值与同行折算方向不一致，请复核增长和期末市盈率");
   const risks = !book.capital
     ? ["请先开立模拟账户"]
     : (gate?.blocked.filter((x) => x !== "请先建立投资计划") ?? []);
@@ -372,7 +372,7 @@ export function meeting(
     (forecast.annualized * 100 >= p.plan.forecast.hurdle ? support : challenge).push(
       "按最近报价重算的情景年化回报 " +
         fmt(forecast.annualized * 100, "%") +
-        "，门槛 " +
+        "，目标年化收益率 " +
         fmt(p.plan.forecast.hurdle, "%"),
     );
   if (valuation?.gap != null)

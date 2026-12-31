@@ -91,6 +91,7 @@ export function ThesisCheck({
   );
 }
 function Screen({ data, go }: Props) {
+  const [explained, explain] = useState("");
   const [sector, setSector] = useState("");
   const [minimum, setMinimum] = useState("");
   const [limit, setLimit] = useState("");
@@ -107,6 +108,7 @@ function Screen({ data, go }: Props) {
         (!cash || (fcf !== null && fcf > 0)),
     )
     .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.roe ?? -Infinity) - (a.roe ?? -Infinity));
+  const selectedScore = rows.find((row) => row.c.ticker === explained);
   return (
     <section className={s.panel}>
       <header>
@@ -115,6 +117,45 @@ function Screen({ data, go }: Props) {
           符合 {rows.length} / {data.companies.length} 家　按质量分、ROE 排序
         </small>
       </header>
+      <details
+        className={s.scoring}
+        open={!!selectedScore}
+        onToggle={(e) => {
+          if (!e.currentTarget.open) explain("");
+        }}
+      >
+        <summary>
+          质量分怎么算？每项 25 分，满分 100 分
+          {selectedScore && " · " + selectedScore.c.name + " " + selectedScore.score + " 分"}
+        </summary>
+        <div>
+          {["净资产收益率 ≥ 12%", "净利率 ≥ 8%", "经营现金流净额 ≥ 正净利润", "有息负债 / 净资产 ≤ 60%"].map(
+            (name, i) => (
+              <div key={name}>
+                {name}
+                {selectedScore && (
+                  <strong>
+                    {
+                      [
+                        pct(selectedScore.roe),
+                        pct(selectedScore.margin),
+                        selectedScore.conversion === null
+                          ? "净利润非正"
+                          : num(selectedScore.conversion) + " 倍",
+                        pct(selectedScore.leverage),
+                      ][i]
+                    }{" "}
+                    · {selectedScore.checks[i] ? "+25 分" : "0 分"}
+                  </strong>
+                )}
+              </div>
+            ),
+          )}
+        </div>
+        <p>
+          使用已保存财报，净资产按期末值计算。金融企业、缺少关键数据或净利润、经营现金流净额为零时不评分。市盈率和市净率不参与打分。
+        </p>
+      </details>
       <div className={s.inputs}>
         <label>
           标的
@@ -139,7 +180,7 @@ function Screen({ data, go }: Props) {
           </select>
         </label>
         <label>
-          正 PE 上限
+          市盈率上限（正值）
           <input
             type="number"
             min="0"
@@ -185,7 +226,16 @@ function Screen({ data, go }: Props) {
                   <small>{c.ticker}</small>
                 </td>
                 <td>{c.industry || "未分类"}</td>
-                <td>{reason || <strong>{score}</strong>}</td>
+                <td>
+                  {reason || (
+                    <button
+                      aria-label={c.name + "评分明细"}
+                      onClick={() => explain(c.ticker === explained ? "" : c.ticker)}
+                    >
+                      {score} 分 ⓘ
+                    </button>
+                  )}
+                </td>
                 <td>{pct(roe)}</td>
                 <td>{pct(margin)}</td>
                 <td>{num(conversion)}</td>
@@ -206,11 +256,6 @@ function Screen({ data, go }: Props) {
           未找到公司，请调整条件或<Link href="/valuation/new">新增估值</Link>。
         </p>
       )}
-      <p>
-        使用已保存的价格与财务档案。期末净资产口径 ROE ≥ 12%、净利率 ≥ 8%、经营现金流覆盖正净利润、有息债 /
-        权益 ≤ 60%，每项 25 分。金融业及关键字段缺失时不评分。零利润或零经营现金流需先核实。FCF
-        为经营现金流扣除资本开支。
-      </p>
     </section>
   );
 }
@@ -398,11 +443,11 @@ function LedgerView({ data, marks, active, go }: Props) {
   if (!book.capital)
     return (
       <section className={s.panel}>
-        <h2>等待模拟账户开户</h2>
-        <p>开户后按收盘价计算组合表现。也可以先试运行历史策略。</p>
+        <h2>{active === 5 ? "组合绩效" : "组合风险"}</h2>
+        <p>暂无模拟持仓记录。也可以先用历史行情测试策略。</p>
         <div className={s.context}>
           <button className={s.primary} onClick={() => go(1)}>
-            开立模拟账户
+            进入模拟组合
           </button>
           <button onClick={() => go(7)}>历史回测</button>
         </div>

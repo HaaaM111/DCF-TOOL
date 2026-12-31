@@ -164,7 +164,7 @@ export function SizingPanel({ stock, book, version, go, stage, onBrief }: Props)
           ) : (
             <>
               <div>
-                <small>档案 EPS</small>
+                <small>每股收益</small>
                 <strong>{stock.eps?.toFixed(3) ?? "—"}</strong>
               </div>
               <div>
@@ -200,7 +200,7 @@ export function SizingPanel({ stock, book, version, go, stage, onBrief }: Props)
                 },
                 {
                   name: "投资计划",
-                  desc: pos ? "已保存 #" + pos.version : "设定三种情景、回报门槛与失效条件",
+                  desc: pos ? "已保存 #" + pos.version : "设定三种情景、目标年化收益率与失效条件",
                   tab: 0,
                   ready: !!pos,
                 },

@@ -417,7 +417,7 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
           <div className="research-metric min-w-0">
             <Statistic title="最新市价" value={marketQuotePrice(quote?.price ?? c.currentPrice, c.ticker)} />
             <div className="text-xs text-terminal-muted">{marketQuoteCaption(quote, quoteFailed)}</div>
-            <div className="text-xs text-terminal-muted">{quote ? "估算市值" : "档案市值"} {(quote ? quote.price * c.shares : c.marketCap).toFixed(1)} 亿 ｜ 总股本 {c.shares} 亿股</div>
+            <div className="text-xs text-terminal-muted">{quote ? "估算市值" : "估值时市值"} {(quote ? quote.price * c.shares : c.marketCap).toFixed(1)} 亿 ｜ 总股本 {c.shares} 亿股</div>
           </div>
 
           <div className="research-metric min-w-0">

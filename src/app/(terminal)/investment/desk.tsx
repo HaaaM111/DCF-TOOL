@@ -1,5 +1,10 @@
 "use client";
-import {pageRead} from "@/lib/page-read";
+import dynamic from "next/dynamic";
+import { StockRibbon, useStockHistory } from "./stock-ribbon";
+import { EventReview } from "./event-review";
+const Agent = dynamic(() => import("../agent/panel"), { loading: () => <p>正在加载个股问答…</p> });
+const Notices = dynamic(() => import("../announcements/panel"), { loading: () => <p>正在加载公告…</p> });
+import { pageRead } from "@/lib/page-read";
 import { AllocationGraph, industryValues } from "./visual";
 
 import { groups, modules } from "./navigation";
@@ -83,33 +88,27 @@ function PlanEditor({
   return (
     <>
       <div className={s.context}>
-        <span>
-          {manual
-            ? "手动填写"
-            : template
-              ? "已预填可编辑草稿 · " + template.source
-              : props.p
-                ? "已载入原计划 · 保存新版前可随时还原"
-                : (answer?.reason ?? "缺少可用的盈利假设，请手动填写。")}
-        </span>
+        {!manual && !template && !props.p && <span>{answer?.reason ?? "请填写盈利假设"}</span>}
         {(!manual || template) && (
           <button
+            className={s.restore}
             onClick={() => {
               setManual(false);
               reset(epoch + 1);
             }}
           >
-            {template ? "还原预填值" : props.p ? "还原已存计划" : "重置表单"}
+            {template ? "↺ 还原预填值" : props.p ? "还原已存计划" : "重置表单"}
           </button>
         )}
         {!props.p && !manual && template && (
           <button
+            className={s.restore}
             onClick={() => {
               setManual(true);
               reset(epoch + 1);
             }}
           >
-            改为手动填写
+            ✎ 手动填写
           </button>
         )}
       </div>
@@ -249,7 +248,7 @@ function Research({
     }
   }
   const fields = ["growth", "pe", "dividend", "weight"] as const;
-  const titles = ["EPS 增速 %", "退出 P/E", "累计股息 / 股", "权重 %"];
+  const titles = ["每股收益年增速 %", "期末市盈率", "累计股息 / 股", "权重 %"];
   return (
     <form className={s.split} onSubmit={submit}>
       <section className={s.panel}>
@@ -266,10 +265,10 @@ function Research({
         </header>
         <div className={s.context}>
           <span>
-            档案 EPS <b>{stock.eps?.toFixed(4) ?? "—"}</b>
+            每股收益 <b>{stock.eps?.toFixed(4) ?? "—"}</b>
           </span>
           <span>
-            档案价 <b>{amount(stock.price)}</b>
+            估值时股价 <b>{amount(stock.price)}</b>
           </span>
           <span>
             经营估值 <b>{model ? amount(model.value) : "未发布"}</b>{" "}
@@ -299,8 +298,8 @@ function Research({
               盈利预测 V{brief.revision} · {brief.year}E 至 {brief.end}E
             </h3>
             <p>
-              将首年 EPS {brief.eps.toFixed(3)} 元作为起点，按相邻两个财年间隔近似两年持有期，基准增速{" "}
-              {brief.growth?.toFixed(2)}%，退出 PE {brief.exitPE} 倍。请重新核对持有期限、分红和其他情景。
+              将首年每股收益 {brief.eps.toFixed(3)} 元作为起点，按相邻两个财年间隔近似两年持有期，基准增速{" "}
+              {brief.growth?.toFixed(2)}%，期末市盈率 {brief.exitPE} 倍。请重新核对持有期限、分红和其他情景。
             </p>
             <button type="button" onClick={() => importBrief(brief)}>
               填入基准情景
@@ -319,10 +318,10 @@ function Research({
                     setSource((basis.citation + " / " + source).slice(0, 1000));
                 }}
               >
-                引用为基准退出倍数
+                引用为基准期末市盈率
               </button>
             )}
-            <p>历史年报倍数仅作参考，未来退出倍数需独立判断。</p>
+            <p>历史年报倍数仅作参考，未来期末市盈率需独立判断。</p>
           </div>
         )}
         <div className={s.inputs}>
@@ -338,7 +337,7 @@ function Research({
             />
           </label>
           <label>
-            起算 EPS / 元
+            基期每股收益 / 元
             <input
               required
               type="number"
@@ -360,7 +359,7 @@ function Research({
             />
           </label>
           <label>
-            回报门槛 %
+            目标年化收益率 %
             <input
               required
               type="number"
@@ -372,7 +371,7 @@ function Research({
             />
           </label>
         </div>
-        <p>档案 EPS 为归母净利润 ÷ 总股本。亏损企业请另填有依据的正常化 EPS，否则不使用此模型。</p>
+        {(!stock.eps || stock.eps <= 0) && <p>当前每股收益缺失或为负，请核实可持续盈利后再估算。</p>}
         <div className={s.wrap}>
           <table className={s.matrix}>
             <thead>
@@ -410,7 +409,7 @@ function Research({
                 ))}
               </tr>
               <tr>
-                <td>门槛对应现价</td>
+                <td>目标收益对应买入价</td>
                 {cases.map((_, i) => (
                   <td key={i}>{amount(result?.cases[i].limit)}</td>
                 ))}
@@ -430,36 +429,46 @@ function Research({
           <p className={s.warn}>
             {result
               ? "悲观、基准、乐观情景含息终值应依次递增。"
-              : "请填写三组增长率和正退出倍数，确保起算 EPS 为正、权重合计 100%。"}
+              : "请填写三组增长率和期末市盈率，确保基期每股收益和市盈率为正、权重合计 100%。"}
           </p>
         )}
         <div className={s.stats}>
           <Stat name="加权含息终值">{amount(result?.weighted)}</Stat>
-          <Stat name="加权终值年化" change={result?.annualized}>
+          <Stat name="预期年化回报" change={result?.annualized}>
             {pct(result?.annualized ?? null)}
           </Stat>
-          <Stat name="满足门槛的现价">{amount(result?.limit)}</Stat>
+          <Stat name="目标收益对应买入价">{amount(result?.limit)}</Stat>
         </div>
-        <p>
-          期末价格 = 起算 EPS × (1 + 增速)ⁿ ×
-          退出倍数。股息视为持有现金，不再投资。以加权含息终值计算年化和折现上限，未扣税费。权重为主观假设。
-        </p>
+        <details>
+          <summary>回报如何计算？</summary>
+          <p>
+            期末股价 = 基期每股收益 × (1 + 盈利年增速)ⁿ ×
+            期末市盈率。按情景概率加权，计入现金股息，不含税费。将期末总价值按目标年化收益率折现，得到对应买入价。
+          </p>
+        </details>
       </section>
       <section className={s.panel}>
         <header>
           <h2>投资备忘录</h2>
           <small>{p ? "更新版本 · 原记录保留" : "新建研究"}</small>
         </header>
-        <label>
-          价格与预测依据
-          <input
-            required
-            maxLength={1000}
-            value={source}
-            onChange={(e) => setSource(e.target.value)}
-            placeholder="报价日期、EPS 口径及预测依据"
-          />
-        </label>
+        <details open={!old?.source}>
+          <summary>查看或修改预测依据</summary>{" "}
+          <label>
+            价格与预测依据
+            <input
+              required
+              onInvalid={(e) => {
+                const d = e.currentTarget.closest("details");
+                if (d) d.open = true;
+              }}
+              maxLength={1000}
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              placeholder="报价日期、每股收益口径及预测依据"
+            />
+          </label>
+        </details>
         <label>
           投资逻辑与预期差
           <textarea
@@ -471,7 +480,7 @@ function Research({
           />
         </label>
         <label>
-          催化事件
+          潜在利好或风险事件
           <textarea
             name="catalyst"
             required
@@ -481,7 +490,7 @@ function Research({
           />
         </label>
         <label>
-          逻辑失效条件
+          哪些情况会改变判断
           <textarea
             name="invalidation"
             required
@@ -504,7 +513,6 @@ function Research({
         <button disabled={waiting || !result?.ordered} className={s.primary}>
           {p ? "保存新版并重置复核状态" : "保存决策，进入动态仓位"}
         </button>
-        <p>每版独立保留估值、档案和公告快照。保存仅登记研究，不会自动成交。</p>
       </section>
     </form>
   );
@@ -555,11 +563,11 @@ function RecordLine({
           <summary>
             {c.thesis} · 加权终值年化 {pct(project(c.forecast).annualized)}
           </summary>
-          <p>催化事件 · {c.catalyst}</p>
+          <p>潜在利好或风险事件 · {c.catalyst}</p>
           <p>失效条件 · {c.invalidation}</p>
           <p>
             依据 · {displayBasis(c.source)} / 参考价 {amount(c.forecast.price)} / EPS {c.forecast.eps} /{" "}
-            {c.forecast.years} 年 / 门槛 {c.forecast.hurdle}% / 复核日 {c.reviewDate}
+            {c.forecast.years} 年 / 目标年化回报 {c.forecast.hurdle}% / 复核日 {c.reviewDate}
           </p>
           {c.forecast.cases.map((v, i) => (
             <p key={i}>
@@ -618,7 +626,7 @@ export default function InvestmentDesk({
   const [action, setAction] = useState<"buy" | "sell" | "dividend">("buy");
   useEffect(() => {
     const controller = new AbortController();
-    pageRead<Data>("/api/investment",controller.signal,12000)
+    pageRead<Data>("/api/investment", controller.signal, 12000)
       .then((next) => {
         if (!controller.signal.aborted) {
           setData(next);
@@ -626,7 +634,8 @@ export default function InvestmentDesk({
         }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "工作台暂不可用，请重试");
+        if (!controller.signal.aborted)
+          setError(error instanceof Error ? error.message : "工作台暂不可用，请重试");
       });
     return () => controller.abort();
   }, [refresh]);
@@ -645,11 +654,12 @@ export default function InvestmentDesk({
     refresh,
   );
   const quote = quotes[ticker];
+  const prices = useStockHistory(stock?.id, refresh, quote?.date);
   const marks = Object.fromEntries(Object.entries(quotes).map(([t, q]) => [t, q?.price]));
   const { rows, nav, estimated, change } = markBook(book, marks);
   const go = (n: number, t = ticker, note?: string) => {
     setSeed(undefined);
-    setDrawer(n === 1 && !book.capital);
+    setDrawer(false);
     setDraftNote(note);
     setBrief(undefined);
     const view = modules[n][0];
@@ -715,8 +725,7 @@ export default function InvestmentDesk({
   if (!data)
     return (
       <div className="terminal-page">
-        {error || "正在读取模拟账本…"}{" "}
-        {error && <button onClick={() => setRefresh((n) => n + 1)}>重试</button>}
+        {error || "正在加载工作台…"} {error && <button onClick={() => setRefresh((n) => n + 1)}>重试</button>}
       </div>
     );
   const today = data.today;
@@ -726,8 +735,6 @@ export default function InvestmentDesk({
       companies.find((c) => c.ticker === p.ticker),
       today,
     );
-  const alerts = positions.filter((p) => flags(p).length);
-  const held = rows.filter((p) => p.shares > 0);
   const parts = industryValues(rows, companies);
   const totals = rows.reduce(
     (a, r) => ({
@@ -750,299 +757,336 @@ export default function InvestmentDesk({
     </p>
   );
   return (
-    <div ref={top} className={"terminal-page " + s.desk} aria-busy={waiting}>
-      <div className={s.bar}>
-        <div>
-          <small>人民币 · 模拟账户</small>
-          <h2>
-            {held.length} 项持仓　{positions.length} 份研究　{alerts.length} 项待复核
-          </h2>
-        </div>
-        <div>
-          {tickers.length > 0 && (
-            <select
-              aria-label="研究标的"
-              value={ticker}
+    <div ref={top} className={"terminal-page " + s.surface} aria-busy={waiting}>
+      <StockRibbon
+        key={ticker}
+        ticker={ticker}
+        stock={stock}
+        quote={quote}
+        failed={failed}
+        prices={prices}
+        actions={
+          <>
+            {stock && <Link href={"/company/" + ticker}>公司详情 ↗</Link>}
+            <button
               disabled={waiting}
-              onChange={(e) => go(tab, e.target.value)}
+              onClick={() => {
+                setNotice("");
+                setRefresh((n) => n + 1);
+              }}
             >
-              {ticker && !tickers.includes(ticker) && <option value={ticker}>{ticker} · 无档案</option>}
-              {tickers.map((t) => (
-                <option value={t} key={t}>
-                  {companies.find((c) => c.ticker === t)?.name ?? book.positions[t].snapshot.name}　{t}
-                </option>
-              ))}
-            </select>
-          )}
-          {stock && <Link href={"/company/" + ticker}>公司详情 ↗</Link>}
-          <button
+              刷新
+            </button>
+          </>
+        }
+      >
+        {tickers.length > 0 && (
+          <select
+            aria-label="研究标的"
+            value={ticker}
             disabled={waiting}
-            onClick={() => {
-              setNotice("");
-              setRefresh((n) => n + 1);
-            }}
+            onChange={(e) => go(tab, e.target.value)}
           >
-            刷新
-          </button>
-        </div>
-      </div>
-      <div className={s.switcher}>
-        <div className={s.sections} role="group" aria-label="工作区">
-          {groups.map((g, i) => (
-            <button
-              key={g.name}
-              disabled={waiting}
-              aria-pressed={g === group}
-              onClick={() => {
-                if (g !== group) go(g.items[0]);
-              }}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="17"
-                height="17"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+            {ticker && !tickers.includes(ticker) && <option value={ticker}>{ticker} · 未添加</option>}
+            {tickers.map((t) => (
+              <option value={t} key={t}>
+                {companies.find((c) => c.ticker === t)?.name ?? book.positions[t].snapshot.name}　{t}
+              </option>
+            ))}
+          </select>
+        )}
+        {!tickers.length && <Link href="/valuation/new">新增估值</Link>}
+      </StockRibbon>
+      <div className={s.desk}>
+        <div className={s.switcher}>
+          <div className={s.sections} role="group" aria-label="工作区">
+            {groups.map((g, i) => (
+              <button
+                key={g.name}
+                disabled={waiting}
+                aria-pressed={g === group}
+                onClick={() => {
+                  if (g !== group) go(g.items[0]);
+                }}
               >
-                <path
-                  d={
-                    [
-                      "M3 20h18M5 16l5-6 4 3 6-9m-5 0h5v5",
-                      "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6M7 12V9m3 3V6m3 6v-2",
-                      "M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8Z",
-                      "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2",
-                    ][i]
-                  }
-                />
-              </svg>
-              {g.name}
-            </button>
-          ))}
+                <svg
+                  viewBox="0 0 24 24"
+                  width="17"
+                  height="17"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path
+                    d={
+                      [
+                        "M3 20h18M5 16l5-6 4 3 6-9m-5 0h5v5",
+                        "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6M7 12V9m3 3V6m3 6v-2",
+                        "M10 3a9 9 0 1 0 11 11H10zM14 2v8h8a9 9 0 0 0-8-8Z",
+                        "M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l4 2",
+                      ][i]
+                    }
+                  />
+                </svg>
+                {g.name}
+              </button>
+            ))}
+          </div>
+          <nav aria-label={group.name}>
+            {group.items.map((i) => (
+              <button
+                key={i}
+                disabled={waiting}
+                aria-current={tab === i ? "page" : undefined}
+                onClick={() => {
+                  if (tab !== i) go(i);
+                }}
+              >
+                {modules[i][1]}
+              </button>
+            ))}
+          </nav>
         </div>
-        <nav aria-label={group.name}>
-          {group.items.map((i) => (
-            <button
-              key={i}
-              disabled={waiting}
-              aria-current={tab === i ? "page" : undefined}
-              onClick={() => {
-                if (tab !== i) go(i);
-              }}
-            >
-              {modules[i][1]}
-            </button>
-          ))}
-        </nav>
+        {(notice || error) && (
+          <div className={error ? s.warn : s.up} role="status">
+            {error || notice}
+          </div>
+        )}
       </div>
-      {(notice || error) && (
-        <div className={error ? s.warn : s.up} role="status">
-          {error || notice}
-        </div>
-      )}
-      {tab === 14 && (
-        <Cockpit
-          book={book}
-          companies={companies}
-          stock={stock}
-          marks={marks}
-          today={today}
-          version={version}
-          go={go}
-          save={save}
-          busy={waiting}
-          error={error}
-          failed={failed}
-          quoteDate={quote?.date}
-          edit={(draft) => {
-            go(0);
-            setSeed(draft);
-          }}
-        />
-      )}
-      {tab === 13 &&
+      {(tab === 15 || tab === 16) &&
         (stock ? (
-          <SizingPanel
-            key={ticker + ":" + refresh + ":" + version}
-            stock={stock}
+          tab === 15 ? (
+            <Notices key={ticker} stock={stock} onAsk={() => go(16)} />
+          ) : (
+            <Agent key={ticker} stock={stock} />
+          )
+        ) : (
+          <Link href="/valuation/new">请先添加研究标的 →</Link>
+        ))}
+      <div className={s.desk}>
+        {tab === 10 && stock && (
+          <EventReview key={ticker} stock={stock} prices={prices} ask={() => go(16)} notices={() => go(15)} />
+        )}
+        {tab === 14 && (
+          <Cockpit
             book={book}
+            companies={companies}
+            stock={stock}
+            marks={marks}
+            today={today}
             version={version}
+            go={go}
+            save={save}
+            busy={waiting}
+            error={error}
+            failed={failed}
+            quoteDate={quote?.date}
+            edit={(draft) => {
+              go(0);
+              setSeed(draft);
+            }}
+          />
+        )}
+        {tab === 13 &&
+          (stock ? (
+            <SizingPanel
+              key={ticker + ":" + refresh + ":" + version}
+              stock={stock}
+              book={book}
+              version={version}
+              go={go}
+              stage={stage}
+              onBrief={(b) => {
+                go(0);
+                setBrief(b);
+              }}
+            />
+          ) : (
+            <section className={s.panel}>
+              <h2>先选择一家企业</h2>
+              <Link href="/valuation/new">新增估值 →</Link>
+            </section>
+          ))}
+        {tab === 12 &&
+          (stock && /\.S[HZ]$/.test(stock.ticker) ? (
+            <ForecastPanel key={ticker + ":" + refresh} stock={stock} go={go} />
+          ) : (
+            <p>请选择已建档的沪深非金融企业。</p>
+          ))}
+        {tab === 11 && (
+          <MonitorPanel focusTask={draftNote} key={refresh} ticker={ticker} companies={companies} go={go} />
+        )}
+        {tab === 10 &&
+          (stock && /\.S[HZ]$/.test(stock.ticker) ? (
+            <CommitteePanel
+              key={stock.ticker + ":" + refresh + ":" + version}
+              stock={stock}
+              version={version}
+              go={go}
+            />
+          ) : (
+            <section className={s.panel}>
+              请先选择已建档的沪深 A 股。<Link href="/valuation/new">新增估值 →</Link>
+            </section>
+          ))}
+        {tab === 9 && <FactorLab key={refresh} companies={companies} today={today} />}
+        {tab === 8 && (
+          <AllocationPanel
+            key={refresh + ":" + version}
+            book={book}
+            companies={companies}
+            version={version}
+            waiting={waiting}
+            save={save}
             go={go}
             stage={stage}
-            onBrief={(b) => {
-              go(0);
-              setBrief(b);
-            }}
           />
-        ) : (
-          <section className={s.panel}>
-            <h2>先选择一家企业</h2>
-            <Link href="/valuation/new">新增估值 →</Link>
-          </section>
-        ))}
-      {tab === 12 &&
-        (stock && /\.S[HZ]$/.test(stock.ticker) ? (
-          <ForecastPanel key={ticker + ":" + refresh} stock={stock} go={go} />
-        ) : (
-          <p>请选择已建档的沪深非金融企业。</p>
-        ))}
-      {tab === 11 && (
-        <MonitorPanel focusTask={draftNote} key={refresh} ticker={ticker} companies={companies} go={go} />
-      )}
-      {tab === 10 &&
-        (stock && /\.S[HZ]$/.test(stock.ticker) ? (
-          <CommitteePanel
-            key={stock.ticker + ":" + refresh + ":" + version}
-            stock={stock}
-            version={version}
-            go={go}
-          />
-        ) : (
-          <section className={s.panel}>
-            请先选择已建档的沪深 A 股。<Link href="/valuation/new">新增估值 →</Link>
-          </section>
-        ))}
-      {tab === 9 && <FactorLab key={refresh} companies={companies} today={today} />}
-      {tab === 8 && (
-        <AllocationPanel
-          key={refresh + ":" + version}
-          book={book}
-          companies={companies}
-          version={version}
-          waiting={waiting}
-          save={save}
-          go={go}
-          stage={stage}
-        />
-      )}
-      {tab >= 4 && tab < 8 && (
-        <ResearchAnalytics key={refresh} active={tab} data={data} ticker={ticker} go={go} marks={marks} />
-      )}
-      {tab === 0 &&
-        (stock ? (
-          <PlanEditor
-            seed={seed}
-            version={version}
-            key={ticker + ":" + pos?.version}
-            stock={stock}
-            p={pos}
-            brief={brief}
-            draftNote={draftNote}
-            today={today}
-            quote={quote}
-            save={save}
-            waiting={waiting}
-          />
-        ) : (
-          <section className={s.panel}>
-            <h2>先建立一份沪深北 A 股档案</h2>
-            <p>投资工作台仅支持人民币 A 股。选择已有公司或建立估值后即可开始研究。</p>
-            <Link href="/valuation/new">新增估值 →</Link>
-          </section>
-        ))}
-      {tab === 1 && (
-        <>
-          <section className={s.panel}>
-            <div className={s.stats}>
-              <Stat name="模拟总资产">{amount(nav / 100)}</Stat>
-              <Stat name="可用现金">{amount(book.cash / 100)}</Stat>
-              <Stat name="持仓市值">{amount((nav - book.cash) / 100)}</Stat>
-              <Stat name="累计盈亏" change={nav - book.capital}>
-                {amount((nav - book.capital) / 100)}
-              </Stat>
-              <Stat name="累计收益" change={change ?? 0}>
-                {pct(change)}
-              </Stat>
-            </div>
-            <p>
-              已实现 {amount(totals.profit / 100)}　浮动 {amount(totals.unrealized / 100)}　现金分红{" "}
-              {amount(totals.div / 100)}　已计费用 {amount(book.fees / 100)}
-            </p>
-            <AllocationGraph
-              cash={book.cash}
-              policy={book.policy}
-              sectors={parts}
-              holdings={rows
-                .filter((p) => p.shares > 0)
-                .map((p) => [p.snapshot.name + " · " + p.ticker, p.market])}
+        )}
+        {tab >= 4 && tab < 8 && (
+          <ResearchAnalytics key={refresh} active={tab} data={data} ticker={ticker} go={go} marks={marks} />
+        )}
+        {tab === 0 &&
+          (stock ? (
+            <PlanEditor
+              seed={seed}
+              version={version}
+              key={ticker + ":" + pos?.version}
+              stock={stock}
+              p={pos}
+              brief={brief}
+              draftNote={draftNote}
+              today={today}
+              quote={quote}
+              save={save}
+              waiting={waiting}
             />
-            {(estimated || failed) && (
-              <p className={s.warn}>行情不完整，缺价持仓按最近一次模拟成交价暂估。请核对行情日期。</p>
-            )}
-          </section>
-          <div className={s.stack}>
+          ) : (
             <section className={s.panel}>
-              <header>
-                <h2>持仓与已退出标的</h2>
-                <div className={s.selection}>
-                  <button onClick={() => go(3)}>查看流水 →</button>
-                  <button onClick={() => setDrawer(true)} className={s.primary} style={{ width: "auto" }}>
-                    {book.capital ? "模拟记账" : "开立模拟账户"}
-                  </button>
-                </div>
-              </header>
-              <div className={s.wrap}>
-                <table>
-                  <thead>
-                    <tr>
-                      {["标的", "股数", "成本价", "标记价", "仓位", "累计贡献"].map((t) => (
-                        <th key={t}>{t}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows
-                      .filter((r) => r.trades)
-                      .map((r) => (
-                        <tr key={r.ticker}>
-                          <td>
-                            <button
-                              onClick={() => {
-                                go(1, r.ticker);
-                                setDrawer(true);
-                              }}
-                            >
-                              {r.snapshot.name}
-                            </button>
-                            <small>{r.ticker}</small>
-                          </td>
-                          <td>{r.shares}</td>
-                          <td>{r.shares ? amount(r.cost / 100 / r.shares) : "—"}</td>
-                          <td>
-                            {r.shares ? amount(r.price) : "已退出"}
-                            <small>
-                              {r.shares ? (r.estimated ? "成交价暂估" : quotes[r.ticker]?.date) : ""}
-                            </small>
-                          </td>
-                          <td>{nav ? ((r.market / nav) * 100).toFixed(1) + "%" : "—"}</td>
-                          <td className={tone(r.contribution)}>{amount(r.contribution / 100)}</td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-              {!rows.some((r) => r.trades) && <p>尚无模拟成交。开户并保存决策后，手动登记第一笔买入。</p>}
-              <p>
-                移动平均成本，买入费用计入成本，卖出费用冲减收入。累计贡献含分红。本账本不连接券商，不模拟撮合、交收和自动除权。
-              </p>
-              {pos && (
-                <article className={s.line}>
-                  <h3>
-                    {pos.snapshot.name} · 第 {pos.version} 号决策
-                  </h3>
-                  <p>{pos.plan.thesis}</p>
-                  <p>失效条件 · {pos.plan.invalidation}</p>
-                  <button onClick={() => go(13)}>试算动态仓位 →</button>
-                  <button onClick={() => go(2)}>复核投资逻辑 →</button>
-                  <button onClick={() => go(10)}>进入 AI 投委会 →</button>
-                </article>
-              )}
+              <h2>请先添加一只沪深北 A 股</h2>
+              <p>投资工作台仅支持人民币 A 股。选择已有公司或建立估值后即可开始研究。</p>
+              <Link href="/valuation/new">新增估值 →</Link>
             </section>
-            {(drawer || !book.capital) &&
-              (drawer ? (
+          ))}
+        {tab === 1 && (
+          <>
+            {book.capital > 0 ? (
+              <section className={s.panel}>
+                <div className={s.stats}>
+                  <Stat name="模拟总资产">{amount(nav / 100)}</Stat>
+                  <Stat name="可用现金">{amount(book.cash / 100)}</Stat>
+                  <Stat name="持仓市值">{amount((nav - book.cash) / 100)}</Stat>
+                  <Stat name="累计盈亏" change={nav - book.capital}>
+                    {amount((nav - book.capital) / 100)}
+                  </Stat>
+                  <Stat name="累计收益" change={change ?? 0}>
+                    {pct(change)}
+                  </Stat>
+                </div>
+                <p>
+                  已实现 {amount(totals.profit / 100)}　浮动 {amount(totals.unrealized / 100)}　现金分红{" "}
+                  {amount(totals.div / 100)}　已计费用 {amount(book.fees / 100)}
+                </p>
+                <AllocationGraph
+                  cash={book.cash}
+                  policy={book.policy}
+                  sectors={parts}
+                  holdings={rows
+                    .filter((p) => p.shares > 0)
+                    .map((p) => [p.snapshot.name + " · " + p.ticker, p.market])}
+                />
+                {(estimated || failed) && (
+                  <p className={s.warn}>行情不完整，缺价持仓按最近一次模拟成交价暂估。请核对行情日期。</p>
+                )}
+              </section>
+            ) : (
+              <section className={s.panel}>
+                <header>
+                  <h2>模拟组合</h2>
+                  <button className={s.primary} style={{ width: "auto" }} onClick={() => setDrawer(true)}>
+                    创建模拟账户
+                  </button>
+                </header>
+                <p>创建后可记录模拟买卖、跟踪持仓和查看组合盈亏。</p>
+                <div className={s.context}>
+                  <button onClick={() => go(8)}>先试算资产配置 →</button>
+                  <button onClick={() => go(7)}>历史回测 →</button>
+                </div>
+              </section>
+            )}
+            <div className={s.stack}>
+              {book.capital > 0 && (
+                <section className={s.panel}>
+                  <header>
+                    <h2>持仓与已退出标的</h2>
+                    <div className={s.selection}>
+                      <button onClick={() => go(3)}>查看流水 →</button>
+                      <button onClick={() => setDrawer(true)} className={s.primary} style={{ width: "auto" }}>
+                        模拟记账
+                      </button>
+                    </div>
+                  </header>
+                  <div className={s.wrap}>
+                    <table>
+                      <thead>
+                        <tr>
+                          {["标的", "股数", "成本价", "标记价", "仓位", "累计贡献"].map((t) => (
+                            <th key={t}>{t}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows
+                          .filter((r) => r.trades)
+                          .map((r) => (
+                            <tr key={r.ticker}>
+                              <td>
+                                <button
+                                  onClick={() => {
+                                    go(1, r.ticker);
+                                    setDrawer(true);
+                                  }}
+                                >
+                                  {r.snapshot.name}
+                                </button>
+                                <small>{r.ticker}</small>
+                              </td>
+                              <td>{r.shares}</td>
+                              <td>{r.shares ? amount(r.cost / 100 / r.shares) : "—"}</td>
+                              <td>
+                                {r.shares ? amount(r.price) : "已退出"}
+                                <small>
+                                  {r.shares ? (r.estimated ? "成交价暂估" : quotes[r.ticker]?.date) : ""}
+                                </small>
+                              </td>
+                              <td>{nav ? ((r.market / nav) * 100).toFixed(1) + "%" : "—"}</td>
+                              <td className={tone(r.contribution)}>{amount(r.contribution / 100)}</td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {!rows.some((r) => r.trades) && <p>尚无模拟成交。开户并保存决策后，手动登记第一笔买入。</p>}
+                  <p>
+                    移动平均成本，买入费用计入成本，卖出费用冲减收入。累计贡献含分红。本账本不连接券商，不模拟撮合、交收和自动除权。
+                  </p>
+                  {pos && (
+                    <article className={s.line}>
+                      <h3>
+                        {pos.snapshot.name} · 第 {pos.version} 号决策
+                      </h3>
+                      <p>{pos.plan.thesis}</p>
+                      <p>失效条件 · {pos.plan.invalidation}</p>
+                      <button onClick={() => go(13)}>试算动态仓位 →</button>
+                      <button onClick={() => go(2)}>复核投资逻辑 →</button>
+                      <button onClick={() => go(10)}>进入 AI 投委会 →</button>
+                    </article>
+                  )}
+                </section>
+              )}
+              {drawer && (
                 <Drawer
                   title={book.capital ? "模拟记账" : "账户设置"}
                   close={() => setDrawer(false)}
@@ -1152,126 +1196,120 @@ export default function InvestmentDesk({
                     </form>
                   )}
                 </Drawer>
+              )}
+            </div>
+          </>
+        )}
+        {tab === 2 && (
+          <div className={s.split}>
+            <section className={s.panel}>
+              <header>
+                <h2>研究跟踪</h2>
+                <Link href="/announcements">同步公告 ↗</Link>
+              </header>
+              <p>刷新时对比已入库的最新公告、每股收益 和估值版本，失效条件由研究员复核。</p>
+              {!positions.length && noPlan}
+              {[...positions]
+                .sort((a, b) => a.due.localeCompare(b.due))
+                .map((p) => (
+                  <article key={p.ticker} className={s.line}>
+                    <header>
+                      <button onClick={() => go(2, p.ticker)}>
+                        {p.snapshot.name} · {p.ticker}
+                      </button>
+                      <small>{p.due} 复核</small>
+                    </header>
+                    <p className={flags(p).length ? s.warn : s.up}>
+                      {flags(p).join(" · ") || "暂无新增提醒"}　
+                      {p.shares ? p.shares + " 股" : p.trades ? "已退出" : "观察池"}
+                    </p>
+                    <p>{p.plan.thesis}</p>
+                    <p>潜在利好或风险事件 · {p.plan.catalyst}</p>
+                    <p>失效条件 · {p.plan.invalidation}</p>
+                  </article>
+                ))}
+            </section>
+            <section className={s.panel}>
+              {pos ? (
+                <form
+                  key={ticker + version}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const fd = new FormData(e.currentTarget);
+                    void save({
+                      type: "review",
+                      ticker,
+                      note: field(fd, "note"),
+                      result: field(fd, "result") as "维持" | "观察" | "失效",
+                      reviewDate: field(fd, "date"),
+                    });
+                  }}
+                >
+                  <h2>{pos.snapshot.name} · 逻辑复核</h2>
+                  <p>
+                    每股收益 · 保存时 → 当前　{amount(pos.snapshot.eps)} → {amount(stock?.eps)}
+                  </p>
+                  <p>
+                    经营估值　{amount(pos.snapshot.valuation?.value)} → {amount(stock?.valuation?.value)}
+                  </p>
+                  <p>
+                    最新公告 ·{" "}
+                    {stock?.announcement
+                      ? stock.announcement.date + " " + stock.announcement.title
+                      : "尚未同步"}
+                  </p>
+                  <CheckTable
+                    version={pos.version}
+                    rows={compareChecks(pos.plan.checks, pos.snapshot, stock)}
+                    updated={stock?.financialUpdatedAt}
+                  />
+                  <ThesisCheck
+                    key={ticker + ":" + version + ":" + refresh}
+                    stock={stock}
+                    position={pos}
+                    flags={flags(pos)}
+                    version={version}
+                  />
+                  <label>
+                    复核结论
+                    <select name="result" defaultValue={pos.status}>
+                      <option>维持</option>
+                      <option>观察</option>
+                      <option>失效</option>
+                    </select>
+                  </label>
+                  <label>
+                    证据和判断
+                    <textarea required name="note" maxLength={1000} defaultValue={draftNote} />
+                  </label>
+                  <label>
+                    下次复核日期
+                    <input required type="date" min={today} defaultValue={shift(today)} name="date" />
+                  </label>
+                  <button disabled={waiting} className={s.primary}>
+                    保存复核
+                  </button>
+                  <p>观察或失效时暂停模拟买入，仍可卖出。保存后以当前已入库信息为下次对比基准。</p>
+                </form>
               ) : (
-                <section className={s.panel}>
-                  <h2>还没有模拟账户</h2>
-                  <div className={s.context}>
-                    <button onClick={() => setDrawer(true)}>设置初始资金 →</button>
-                  </div>
-                </section>
-              ))}
+                noPlan
+              )}
+            </section>
           </div>
-        </>
-      )}
-      {tab === 2 && (
-        <div className={s.split}>
+        )}
+        {tab === 3 && (
           <section className={s.panel}>
             <header>
-              <h2>研究跟踪</h2>
-              <Link href="/announcements">同步公告 ↗</Link>
+              <h2>全部记录 · 按登记时间倒序</h2>
+              <small>{events.length} 条</small>
             </header>
-            <p>刷新时对比已入库的最新公告、档案 EPS 和估值版本，失效条件由研究员复核。</p>
-            {!positions.length && noPlan}
-            {[...positions]
-              .sort((a, b) => a.due.localeCompare(b.due))
-              .map((p) => (
-                <article key={p.ticker} className={s.line}>
-                  <header>
-                    <button onClick={() => go(2, p.ticker)}>
-                      {p.snapshot.name} · {p.ticker}
-                    </button>
-                    <small>{p.due} 复核</small>
-                  </header>
-                  <p className={flags(p).length ? s.warn : s.up}>
-                    {flags(p).join(" · ") || "暂无新增提醒"}　
-                    {p.shares ? p.shares + " 股" : p.trades ? "已退出" : "观察池"}
-                  </p>
-                  <p>{p.plan.thesis}</p>
-                  <p>催化事件 · {p.plan.catalyst}</p>
-                  <p>失效条件 · {p.plan.invalidation}</p>
-                </article>
-              ))}
+            {!events.length && <p>保存决策或开立模拟账户后，此处将保留版本与流水。</p>}
+            {[...events].reverse().map((entry) => (
+              <RecordLine key={entry.seq} entry={entry} checks={checksByVersion.get(entry.seq)} />
+            ))}
           </section>
-          <section className={s.panel}>
-            {pos ? (
-              <form
-                key={ticker + version}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  void save({
-                    type: "review",
-                    ticker,
-                    note: field(fd, "note"),
-                    result: field(fd, "result") as "维持" | "观察" | "失效",
-                    reviewDate: field(fd, "date"),
-                  });
-                }}
-              >
-                <h2>{pos.snapshot.name} · 逻辑复核</h2>
-                <p>
-                  建档 → 当前 EPS　{amount(pos.snapshot.eps)} → {amount(stock?.eps)}
-                </p>
-                <p>
-                  经营估值　{amount(pos.snapshot.valuation?.value)} → {amount(stock?.valuation?.value)}
-                </p>
-                <p>
-                  最新公告 ·{" "}
-                  {stock?.announcement
-                    ? stock.announcement.date + " " + stock.announcement.title
-                    : "尚未同步"}
-                </p>
-                <CheckTable
-                  version={pos.version}
-                  rows={compareChecks(pos.plan.checks, pos.snapshot, stock)}
-                  updated={stock?.financialUpdatedAt}
-                />
-                <ThesisCheck
-                  key={ticker + ":" + version + ":" + refresh}
-                  stock={stock}
-                  position={pos}
-                  flags={flags(pos)}
-                  version={version}
-                />
-                <label>
-                  复核结论
-                  <select name="result" defaultValue={pos.status}>
-                    <option>维持</option>
-                    <option>观察</option>
-                    <option>失效</option>
-                  </select>
-                </label>
-                <label>
-                  证据和判断
-                  <textarea required name="note" maxLength={1000} defaultValue={draftNote} />
-                </label>
-                <label>
-                  下次复核日期
-                  <input required type="date" min={today} defaultValue={shift(today)} name="date" />
-                </label>
-                <button disabled={waiting} className={s.primary}>
-                  保存复核
-                </button>
-                <p>观察或失效时暂停模拟买入，仍可卖出。保存后以当前已入库信息为下次对比基准。</p>
-              </form>
-            ) : (
-              noPlan
-            )}
-          </section>
-        </div>
-      )}
-      {tab === 3 && (
-        <section className={s.panel}>
-          <header>
-            <h2>全部记录 · 按登记时间倒序</h2>
-            <small>{events.length} 条</small>
-          </header>
-          {!events.length && <p>保存决策或开立模拟账户后，此处将保留版本与流水。</p>}
-          {[...events].reverse().map((entry) => (
-            <RecordLine key={entry.seq} entry={entry} checks={checksByVersion.get(entry.seq)} />
-          ))}
-        </section>
-      )}
+        )}
+      </div>
     </div>
   );
 }

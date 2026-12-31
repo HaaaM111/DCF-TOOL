@@ -331,7 +331,7 @@ export function FactorLab({ companies, today }: { companies: Stock[]; today: str
         <header>
           <h2>因子研究</h2>
           <div className={s.selection}>
-            {["财报档案", "因子回测"].map((label, i) => (
+            {["历史财报", "因子回测"].map((label, i) => (
               <button
                 key={label}
                 className={s.member}

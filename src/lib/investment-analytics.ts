@@ -80,13 +80,9 @@ export function quality(c: Stock) {
     : !f || !f.cfo || !f.profit || roe === null || margin === null || leverage === null
       ? "财务字段不全"
       : "";
-  const score = reason
-    ? null
-    : 25 *
-      [roe! >= 0.12, margin! >= 0.08, conversion !== null && conversion >= 1, leverage! <= 0.6].filter(
-        Boolean,
-      ).length;
-  return { c, pe, pb, roe, margin, conversion, leverage, fcf, score, reason };
+  const checks = [roe !== null && roe >= 0.12, margin !== null && margin >= 0.08, conversion !== null && conversion >= 1, leverage !== null && leverage <= 0.6];
+  const score = reason ? null : 25 * checks.filter(Boolean).length;
+  return { c, pe, pb, roe, margin, conversion, leverage, fcf, score, reason, checks };
 }
 export type Bar = {
   date: string;

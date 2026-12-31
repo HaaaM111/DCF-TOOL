@@ -53,7 +53,9 @@ test("四组导航模块唯一，兼容原 13 个模块和深链接", () => {
     all,
     modules.map((_, i) => i),
   );
-  assert.equal(new Set(modules.map((m) => m[0])).size, 15);
+  assert.equal(new Set(modules.map((m) => m[0])).size, 17);
+  assert.deepEqual(modules.slice(15).map(m=>m[0]),['announcements','agent']);
+  assert.deepEqual(groups.find(g=>g.name==='组合管理')?.items,[1,13,8,6,5]);
   assert.equal(modules[12][0], "forecast");
   assert.equal(modules[1][0], "portfolio");
 });

@@ -13,9 +13,7 @@ import {
   MenuUnfoldOutlined,
   SafetyCertificateOutlined,
   FileAddOutlined,
-  FileSearchOutlined,
   HomeOutlined,
-  RobotOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
 import { useTheme } from "@/app/providers";
@@ -25,11 +23,9 @@ import AccountMenu from "./account-menu";
 
 const navigation = [
   { href: "/home", label: "首页", icon: HomeOutlined },
+  { href: "/valuation/new", label: "新增估值", icon: FileAddOutlined },
   { href: "/valuation/board", label: "估值看板", icon: DashboardOutlined },
   { href: "/investment", label: "投资工作台", icon: FundOutlined },
-  { href: "/valuation/new", label: "新增估值", icon: FileAddOutlined },
-  { href: "/announcements", label: "公告中心", icon: FileSearchOutlined },
-  { href: "/agent", label: "智能体", icon: RobotOutlined },
   { href: "/settings", label: "设置", icon: SettingOutlined },
 ];
 
@@ -38,8 +34,6 @@ const shortLabels: Record<string, string> = {
   "/valuation/board": "看板",
   "/investment": "投资",
   "/valuation/new": "新增",
-  "/announcements": "公告",
-  "/agent": "智能体",
   "/settings": "设置",
   "/admin": "管理",
 };
@@ -52,7 +46,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   const items = admin
     ? [...navigation, { href: "/admin", label: "管理控制台", icon: SafetyCertificateOutlined }]
     : navigation;
-  const active =
+  const active = ["/announcements","/agent"].includes(pathname) ? "/investment" :
     pathname.startsWith("/company/") || pathname === "/model/edit" ? "/valuation/board" : pathname;
   const current = items.find((item) => item.href === pathname);
   const suffix = pathname.split("/").slice(3).join("/");

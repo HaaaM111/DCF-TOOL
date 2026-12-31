@@ -1,3 +1,4 @@
+import {financialLookup} from "./financial-lookup";
 import { reviewAssumptions } from "@/lib/assumption-review";
 import { readMetrics } from "@/lib/financial-metrics";
 import "server-only";
@@ -36,10 +37,11 @@ export async function handleAgentChat(req:NextRequest){
   const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
   const operatingInput = primary.kind === "operating" ? await getOperatingRevision(companyId, primary.publication.revision) : null;
   let cfg;try{cfg=resolveLlmConfig(await readLlmDbSettings());}catch{return jsonError("LLM配置地址不受信任",422);}
-  if(!cfg)return jsonError(SERVICE_UNAVAILABLE,503,"LLM_UNAVAILABLE");
+  const direct=financialLookup(messages.filter(m=>m.role==="user").at(-1)?.content??"",ca.data);
+  if(!cfg&&!direct)return jsonError(SERVICE_UNAVAILABLE,503,"LLM_UNAVAILABLE");
   const metrics=await readMetrics(companyId);
   const announcements=await prisma.announcement.findMany({where:{companyId},orderBy:{publishAt:"desc"},take:5,select:{title:true,publishAt:true,rawText:true}});
-  const signal=AbortSignal.any([req.signal,AbortSignal.timeout(90000)]);
+  const signal=AbortSignal.any([req.signal,AbortSignal.timeout(30000)]);
   const configured=Number(process.env.AGENT_MAX_STEPS)||5;
   const maxSteps=Math.min(10,Math.max(1,parsed.data.maxSteps??configured));
   const runId=randomUUID(),evidence:ToolEvidence[]=[],trace:{name:string;result:unknown;id?:string}[]=[];
@@ -55,6 +57,11 @@ export async function handleAgentChat(req:NextRequest){
     let reply="",completed=false;
     try{
       let peerRun: ReturnType<typeof calculatePeerValuation> | undefined;
+      if(direct){
+        const id=randomUUID();observe("get_financial_context",ca.data);
+        writer.write({type:"text-start",id});writer.write({type:"text-delta",id,delta:direct});writer.write({type:"text-end",id});reply=direct;completed=true;return;
+      }
+      if(!cfg)throw Error(SERVICE_UNAVAILABLE);
       const tools=createValuationTools({companyId,assumptions,primary,operatingInput,company:{...ca.data,ebit:metrics?.ebit??undefined,ebitda:metrics?.ebitda??undefined},
         peerValuation:()=>peerRun??=calculatePeerValuation(company),cfg,signal,announcements},observe,status);
       status("假设分析师：读取已发布估值与假设…");

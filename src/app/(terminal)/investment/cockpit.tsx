@@ -220,7 +220,7 @@ function Quick({
               />
               <b>{plan.forecast.hurdle}%</b>
               <button onClick={() => setHurdle(undefined)} disabled={hurdle === undefined}>
-                还原
+                ↺ 还原
               </button>
             </div>
           )}
@@ -269,7 +269,6 @@ function Quick({
           </div>
           <details>
             <summary>怎么算的 · 查看假设与依据</summary>
-            <p>{plan.source}</p>
             <p>
               起算每股收益 {fmt(plan.forecast.eps, 3)} 元，持有 {plan.forecast.years} 年，要求年化回报{" "}
               {plan.forecast.hurdle}%。将各情景的含息终值按权重加总，再按回报要求折现。
@@ -300,17 +299,12 @@ function Quick({
             </div>
             {mode !== "saved" && (
               <p>
-                取首年和第三年每股收益推算两年复合增速，悲观与乐观情景分别调整 5 个百分点、退出倍数上下浮动
+                取首年和第三年每股收益推算两年复合增速，悲观与乐观情景分别调整 5 个百分点、期末市盈率上下浮动
                 20%。偏弱情景提高悲观权重。情景范围与权重为示例，可自行修改。
               </p>
             )}
           </details>
-          {mode !== "saved" && f && (
-            <small>
-              {mode === "street" ? "按券商每股收益预测" : f.basis} · {f.source} {fmt(f.pe)} 倍 · 仅供试算
-              {existing ? "，不会替换已有计划" : ""}
-            </small>
-          )}
+
         </>
       ) : !answer ? (
         <p role="status">正在核对财报、预测与行情…</p>
@@ -341,12 +335,10 @@ function Quick({
           <h2>
             {stock.name} · {review.forecast.years} 年情景
           </h2>
-          <p>{review.source}</p>
           <p>
             参考价 {money(review.forecast.price)}　要求年回报 {review.forecast.hurdle}%　折算上限{" "}
             {money(project(review.forecast).limit)}
           </p>
-          <p>下列内容已预填，可直接修改。保存会登记一版研究并进入仓位试算，不会生成交易。</p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -441,7 +433,7 @@ export function Cockpit(props: Props & { quoteDate?: string }) {
         <header>
           <h2>投资驾驶舱</h2>
           <div className={s.selection}>
-            <button onClick={() => go(1)}>{active ? "查看模拟组合" : "开立模拟账户"} →</button>
+            <button onClick={() => go(1)}>{active ? "查看模拟组合" : "进入模拟组合"} →</button>
             <button onClick={() => go(5)}>组合绩效 →</button>
           </div>
         </header>

@@ -88,10 +88,10 @@ export function EditChecks({ initial, stock }: { initial?: Check[]; stock: Stock
               移除
             </button>
           </div>
-          <small>档案值 {show(observed(stock, row.metric))}</small>
+          <small>已保存数据 {show(observed(stock, row.metric))}</small>
         </div>
       ))}
-      <small>可选。保存后按公司财务档案核对，未达标时提示复核。百分比填 12 表示 12%。</small>
+      <small>可选。保存后按公司财务数据核对，未达标时提示复核。百分比填 12 表示 12%。</small>
     </div>
   );
 }
@@ -122,7 +122,7 @@ export function CheckTable({
           </small>
         </div>
       ))}
-      <small>仅核对已保存的档案值。请确认数据已更新且报告期一致，再判断假设是否成立。</small>
+      <small>仅核对已保存的已保存数据。请确认数据已更新且报告期一致，再判断假设是否成立。</small>
     </div>
   );
 }

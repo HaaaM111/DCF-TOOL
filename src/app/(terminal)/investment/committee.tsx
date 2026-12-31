@@ -204,17 +204,17 @@ function Verdict({
             </div>
             <div>
               <h3>待验证事项</h3>
-              <Points items={m.focus.slice(0, 3)} empty="可发起 AI 质询以补充问题" />
+              <Points items={m.focus.slice(0, 3)} empty="可发起 AI 复核以补充问题" />
             </div>
           </>
         )}
       </section>
       <section className={s.panel}>
         <header>
-          <h2>预检结论</h2>
+          <h2>研究进度</h2>
         </header>
         <h3>{m.state}</h3>
-        <Points items={m.blockers} empty="已满足本次研究预检条件" />
+        <Points items={m.blockers} empty="已满足本次研究检查条件" />
         <div>
           <h3>最小买入量 · {m.quantity} 股</h3>
           <Points items={m.risks} empty={m.audit ? "通过模拟仓位核验" : "暂无有效报价"} />
@@ -350,7 +350,7 @@ function Review({ current, history }: { current: Minute; history: Minute[] }) {
             <p>
               报价 {num(old.price, " 元")} · {old.priceDate ?? "—"}　报告期 {old.period ?? "—"}
             </p>
-            <Points items={old.blockers} empty="当时未触发预检限制" />
+            <Points items={old.blockers} empty="当时未触发检查限制" />
             <Points items={Object.values(old.facts)} empty="无历史证据" />
           </section>
           <Discussion record={old} />
@@ -458,10 +458,10 @@ export function CommitteePanel({
               更新同行与财报
             </button>
             <button disabled={!!pending || !m} onClick={() => run("record")}>
-              归档规则纪要
+              保存数据摘要
             </button>
             <button className={s.member} disabled={!!pending || !m?.data.own} onClick={() => run("debate")}>
-              AI 质询并归档
+              生成 AI 复核报告
             </button>
           </div>
         </header>
@@ -475,10 +475,10 @@ export function CommitteePanel({
           <>
             <div className={s.stats}>
               {[
-                ["预检结论", m.state],
+                ["研究进度", m.state],
                 ["最近报价 / 元", num(m.q?.price)],
                 ["同行折算 / 元", num(m.relative?.price)],
-                ["门槛对应价格 / 元", num(m.plan?.limit)],
+                ["目标收益对应买入价 / 元", num(m.plan?.limit)],
                 ["同业占优指标", m.data.matched ? m.data.above + " / " + m.data.matched : "—"],
               ].map(([key, v]) => (
                 <div key={key}>
@@ -487,13 +487,9 @@ export function CommitteePanel({
                 </div>
               ))}
             </div>
-            <small>
-              报价日 {m.q?.date ?? "—"} · 同行估值日 {m.relative?.date ?? "—"} ·
-              门槛对应价格按加权终值与收益门槛折现。预检仅供模拟研究，不会下单。
-            </small>
             {result.saved && !error && (
               <p role="status" className={s.up}>
-                已归档 · {stamp(cur.at)} · {cur.debate ? "AI 质询" : "规则纪要"}
+                已归档 · {stamp(cur.at)} · {cur.debate ? "AI 复核" : "数据摘要"}
               </p>
             )}
             {deltas.length > 0 && (
@@ -507,7 +503,7 @@ export function CommitteePanel({
               <div className={s.arguments}>
                 <div>
                   <h3>研究条件</h3>
-                  <Points items={m.blockers} empty="已满足本次研究预检条件" />
+                  <Points items={m.blockers} empty="已满足本次研究检查条件" />
                   {m.plan && (
                     <small>
                       计划第 {m.plan.version} 版 · {m.plan.status} · {m.plan.due} 复核
@@ -520,7 +516,7 @@ export function CommitteePanel({
                   ))}
                 </div>
                 <div>
-                  <h3>仓位预检 · {m.quantity} 股</h3>
+                  <h3>仓位检查 · {m.quantity} 股</h3>
                   <Points items={m.risks} empty={m.audit ? "最小买入量符合当前仓位限制" : "暂无可用报价"} />
                   {m.audit && (
                     <small>
@@ -539,10 +535,6 @@ export function CommitteePanel({
               <button onClick={() => go(9, ticker)}>检验因子 →</button>
               <button onClick={() => go(1, ticker)}>模拟组合 →</button>
             </div>
-            <small>
-              AI
-              仅读取行业、财报、公告和估值摘要，不发送账户流水或计划原文。归档会重新核对资料，草稿需人工确认。
-            </small>
           </>
         )}
       </section>

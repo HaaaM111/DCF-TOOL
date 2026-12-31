@@ -120,7 +120,7 @@ test("cash deficit, oversell, missing decision, duplicate opening and invalidate
 test("review flags compare to previously checked information and date", () => {
   const p = replay(events(plan)).positions[ticker];
   const updated = { ...stock, eps: 1, announcement: { id: "news", date: "2026-12-02", title: "公告" } };
-  assert.deepEqual(reviewFlags(p, updated, "2026-12-11"), ["复核到期", "档案 EPS 变化", "新增公告"]);
+  assert.deepEqual(reviewFlags(p, updated, "2026-12-11"), ["复核到期", "每股收益变化", "新增公告"]);
   const checked = replay([
     ...events(plan),
     { seq: 2, date: "2026-12-11", snapshot: updated, command: { ...review, result: "维持" } },
