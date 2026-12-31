@@ -1,4 +1,4 @@
-import {ownerScope} from "./investment-auth";
+import { ownerScope } from "./investment-auth";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -146,7 +146,7 @@ async function baseline(owner: string, ticker: string) {
 }
 async function coverage(c: Stock, companies: Stock[], refresh: boolean) {
   const group = await peerGroup(c, companies);
-  const prev = await readPeerSnapshot(c.ticker,c.id);
+  const prev = await readPeerSnapshot(c.ticker, c.id);
   const quoteDay = mainlandCloseWindow(new Date()).end;
   const [peers, snapshot] = await Promise.all([
     archives(group.candidates.filter((x) => x.ticker !== c.ticker).map((x) => x.ticker)).catch(() => []),
@@ -284,7 +284,8 @@ async function collect(owner: string, state: Monitor, manual: boolean): Promise<
       rows.push(row);
     }
   };
-  await Promise.all([worker(), worker()]);
+  if (manual) await Promise.all([worker(), worker()]);
+  else await worker();
   if (chinaMarketDate(new Date()) !== today) throw Error("日期变化");
   return {
     date: today,
@@ -317,14 +318,17 @@ export async function scan(owner: string, manual: boolean) {
       );
     }
   };
-  if (manual && process.env.INVESTMENT_MONITOR_ENABLED !== "true") await job();
+  if (!manual || process.env.INVESTMENT_MONITOR_ENABLED !== "true") await job();
   else void job().catch(() => console.warn("监控任务未能写回"));
 }
 export async function changeMonitor(owner: string, input: RequestAction) {
   if (input.action === "scan") return scan(owner, true);
   const today = chinaMarketDate(new Date());
   if (input.action === "estimate") {
-    const c = await prisma.company.findFirst({ where: { ...ownerScope(owner), ticker: input.ticker }, select: { id: true } });
+    const c = await prisma.company.findFirst({
+      where: { ...ownerScope(owner), ticker: input.ticker },
+      select: { id: true },
+    });
     if (!c || !supported(input.ticker) || input.period < today || daysApart(input.period, today) > 730)
       throw new MonitorError("请选已建档沪深股票及未来两年内尚未结束的报告期");
   }
@@ -353,18 +357,21 @@ export function startMonitor() {
   const scope = globalThis as typeof globalThis & { investmentMonitorStarted?: boolean };
   if (scope.investmentMonitorStarted) return;
   scope.investmentMonitorStarted = true;
-  let scanning=false;
+  let scanning = false;
   async function tick() {
-    if(scanning)return;
-    scanning=true;
+    if (scanning) return;
+    scanning = true;
     try {
-      const users=await prisma.user.findMany({select:{id:true}});
-      for (const owner of ["local-admin",...users.map(u=>u.id)]) {
-        if(!(await read(owner)).enabled) continue;
-        await scan(owner,false).catch(()=>console.warn("监控扫描未启动，稍后重试"));
+      const users = await prisma.user.findMany({ select: { id: true } });
+      for (const owner of ["local-admin", ...users.map((u) => u.id)]) {
+        await scan(owner, false).catch(() => console.warn("监控扫描未启动，稍后重试"));
       }
-    } catch {console.warn("监控读取失败，稍后重试")} finally {scanning=false}
+    } catch {
+      console.warn("监控读取失败，稍后重试");
+    } finally {
+      scanning = false;
+    }
   }
-  setTimeout(tick, 3000).unref();
+  setTimeout(tick, 45000).unref();
   setInterval(tick, 60000).unref();
 }

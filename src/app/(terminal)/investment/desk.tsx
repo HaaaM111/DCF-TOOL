@@ -1,4 +1,5 @@
 "use client";
+import {pageRead} from "@/lib/page-read";
 import { AllocationGraph, industryValues } from "./visual";
 
 import { groups, modules } from "./navigation";
@@ -617,20 +618,15 @@ export default function InvestmentDesk({
   const [action, setAction] = useState<"buy" | "sell" | "dividend">("buy");
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/investment", {
-      cache: "no-store",
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
-    })
-      .then(async (r) => {
-        if (!r.ok) throw Error();
-        const next: Data = await r.json();
+    pageRead<Data>("/api/investment",controller.signal,12000)
+      .then((next) => {
         if (!controller.signal.aborted) {
           setData(next);
           setError("");
         }
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setError("工作台加载失败，请确认已登录并已创建模拟账本表。");
+      .catch((error) => {
+        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : "工作台暂不可用，请重试");
       });
     return () => controller.abort();
   }, [refresh]);

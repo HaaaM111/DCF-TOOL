@@ -77,7 +77,8 @@ export async function getAllCompaniesMerged(userId?: string, isAdmin = false) {
     where: isAdmin ? undefined : userId ? { userId } : undefined,
     orderBy: { updatedAt: "desc" },
   });
-  const active = await prisma.appSetting.findMany({ where: { key: { startsWith: activeOperatingKey("") } } });
+  if (!companies.length) return [];
+  const active = await prisma.appSetting.findMany({ where: { key: { in: companies.map(c => activeOperatingKey(c.id)) } } });
   const publications = new Map(active.map(({ key, value }) => [key, parseOperatingPublication(value)]));
   const ids = companies.map((company) => company.id);
   const [assumptions, snapshots] = await Promise.all([

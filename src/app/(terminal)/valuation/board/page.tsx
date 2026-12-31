@@ -1,4 +1,5 @@
 "use client";
+import {pageRead} from "@/lib/page-read";
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -98,6 +99,7 @@ export default function DashboardPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [baselineCompanies, setBaselineCompanies] = useState<BaselineCompany[]>([]);
   const [baselineLoading, setBaselineLoading] = useState(true);
+  const [readError,setReadError]=useState("");
   const [loading, setLoading] = useState(true);
   const [quadrantFilter, setQuadrantFilter] = useState<string>("");
   const [keyword, setKeyword] = useState("");
@@ -109,15 +111,16 @@ export default function DashboardPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/companies", { cache: "no-store" });
-      const json = await res.json();
-      setCompanies(json.companies ?? []);
-    } catch {
-      message.error("加载标的列表失败");
+      const json = await pageRead<{companies:Company[]}>("/api/companies");
+      if(!Array.isArray(json.companies))throw new Error("标的列表暂不可用");
+      setCompanies(json.companies);
+      setReadError("");
+    } catch(e) {
+      setReadError(e instanceof Error ? e.message : "加载标的列表失败");
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -128,8 +131,7 @@ export default function DashboardPage() {
     (async () => {
       setBaselineLoading(true);
       try {
-        const res = await fetch("/api/baseline", { cache: "no-store" });
-        const json = await res.json();
+        const json=await pageRead<{companies:BaselineCompany[]}>("/api/baseline");
         setBaselineCompanies(json.companies ?? []);
       } catch {
         setBaselineCompanies([]);
@@ -501,7 +503,7 @@ export default function DashboardPage() {
 
   return (
     <div className="valuation-dashboard min-h-screen bg-terminal-canvas text-terminal-ink">
-      {/* 看板操作 */}
+      {readError&&<div className="terminal-toolbar" role="alert">{readError}<button className="terminal-retry" onClick={loadData} disabled={loading}>重试</button></div>}
       <AppHeader
         title="DCF 估值穿透与弹性空间测算终端"
         subtitle="正向 20 年 DCF 内在价值 + 逆向终局现金流 L 反算 · 安全：服务端二次校验"

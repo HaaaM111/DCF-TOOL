@@ -3599,3 +3599,107 @@ button:not(:disabled):focus-visible,
     filter: none;
   }
 }
+
+/* The same rail is mounted for every protected module, including both home URLs. */
+.terminal-shell {
+  --rail: 224px;
+  --bar: 56px;
+  padding-inline-start: var(--rail);
+}
+.terminal-shell[data-compact="true"] { --rail: 64px; }
+.terminal-shell-header {
+  height: var(--bar);
+  min-height: var(--bar);
+  margin-inline-start: calc(-1 * var(--rail));
+  padding-inline: 16px 22px;
+  z-index: 80;
+}
+.terminal-shell .terminal-shell-title {
+  display: block;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.terminal-shell .terminal-nav {
+  position: fixed;
+  inset: var(--bar) auto 0 0;
+  width: var(--rail);
+  z-index: 75;
+  align-content: start;
+  overflow: auto;
+  padding: 16px 10px;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+.terminal-shell .terminal-nav-item {
+  min-height: 42px;
+  font-size: 14px;
+  border-radius: 0 5px 5px 0;
+  white-space: nowrap;
+}
+.terminal-nav-item .anticon { font-size: 17px; }
+.terminal-shell[data-compact="true"] .terminal-nav-label { display: none; }
+.terminal-shell[data-compact="true"] .terminal-nav-item { justify-content:center; padding:0; }
+.terminal-nav-item:focus-visible, .terminal-retry:focus-visible {outline:2px solid var(--brand); outline-offset: -2px}
+.terminal-retry { padding: 6px 12px; background: var(--paper); color: var(--ink); border:1px solid var(--line); border-radius:5px; }
+.terminal-shell .home-shell {margin:0 auto; padding: 12px clamp(18px, 2.4vw, 40px) 28px; min-height: 0;}
+.terminal-shell .home-shell .page-heading {margin:0 0 10px;}
+.terminal-shell .home-status {flex-wrap:wrap;gap:8px}
+.terminal-shell .news-showcase {padding-top:6px}
+.terminal-shell .news-showcase-head {margin-bottom:28px}
+.terminal-shell .news-showcase-head h2 {font-size:clamp(26px,2.6vw,40px)}
+.terminal-shell .home-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.terminal-shell .home-shortcuts .home-powerup {padding-inline:4px}
+.terminal-shell .home-main-layout {min-width:0}
+.terminal-shell .home-market,.terminal-shell .home-news,.terminal-shell .home-main-layout>* {min-width:0}
+.terminal-shell .home-shell .news-card {padding:16px; border-radius:6px;box-shadow:none;border:1px solid var(--line)}
+.terminal-shell .home-shell .news-masonry {gap:16px}
+.terminal-shell .home-shell .news-column {gap:16px}
+.terminal-shell .home-shell .news-card-head {gap:6px}
+@media(max-width:1279px){
+  .terminal-shell { --rail: 184px; }
+  .terminal-shell .home-main-layout {grid-template-columns:minmax(0,1fr); grid-template-areas:"news" "market" "more"}
+}
+@media(max-width:960px){
+  .terminal-shell,.terminal-shell[data-compact="true"]{ --rail: 0px; }
+  .terminal-shell .terminal-collapse {display:none}
+  .terminal-shell .terminal-nav {
+    position:sticky;
+    inset: var(--bar) auto auto;
+    width:100%;
+    grid-auto-flow:column;
+    grid-auto-columns:minmax(0,1fr);
+    padding:0;
+    border-right:none;
+    border-bottom:1px solid var(--line);
+    gap:0;
+    overflow:visible;
+  }
+  .terminal-shell .terminal-nav-item {
+    justify-content:center;
+    flex-direction:column;
+    min-width:0;
+    padding:6px 0;
+    border-left:none;
+    border-bottom:2px solid transparent;
+    border-radius:0;
+    gap:4px;
+    font-size:11px;
+    line-height:1.3;
+  }
+  .terminal-shell .terminal-nav-item.active {border-bottom-color:var(--brand)}
+  .terminal-shell[data-compact="true"] .terminal-nav-label {display:block}
+  .terminal-shell .terminal-shell-header {padding-inline:12px}
+  .terminal-shell .terminal-shell-controls {gap:6px}
+  .terminal-shell .home-shell {padding:10px 12px 24px}
+  .terminal-shell .home-shortcuts {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:560px){
+  .terminal-shell .terminal-nav-label {font-size:10px}
+  .terminal-shell .terminal-nav-item .anticon {font-size:16px}
+  .terminal-shell .terminal-nav-item .terminal-nav-label {font-size:0}
+  .terminal-shell .terminal-nav-item .terminal-nav-label::after {content:attr(data-short); font-size:11px}
+  .terminal-shell .terminal-shell-title {font-size:12px;padding-left:8px}
+  .terminal-shell .terminal-shell-leading {gap:8px}
+  .terminal-shell .home-status {font-size:11px}
+}
+@media(max-width:355px){.terminal-shell .terminal-shell-title{display:none}}

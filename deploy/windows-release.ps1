@@ -226,7 +226,7 @@ let checkedValuation = false;
       const blocked = await fetch(ledgerApi, {signal:AbortSignal.timeout(15000)});
       const ledger = await fetch(ledgerApi, {headers,signal:AbortSignal.timeout(15000)});
       if (blocked.status !== 401 || !ledger.ok || !Array.isArray((await ledger.json()).events)) throw Error('Investment ledger failed');
-      const routes = ['/investment?view=cockpit', '/dashboard', '/agent', '/announcements', '/valuation/new', '/valuation/board', '/settings'];
+      const routes = ['/investment?view=cockpit', '/dashboard', '/home', '/agent', '/announcements', '/valuation/new', '/valuation/board', '/settings'];
       const company = companies[0];
       if (company) {
         const report = '/company/' + encodeURIComponent(company.ticker);
@@ -235,7 +235,9 @@ let checkedValuation = false;
       for (const route of routes) {
         const page = await fetch(baseUrl + route, { headers, signal: AbortSignal.timeout(30000) });
         if (!page.ok) throw Error('Page check failed');
-        await page.arrayBuffer();
+        const html = await page.text();
+        if (!html.includes('id="terminal-navigation"') || !html.includes('href="/investment"') ||
+            !html.includes('href="/valuation/board"')) throw Error('Navigation missing on ' + route);
       }
       const news = await fetch(baseUrl + '/api/market-news', { headers, signal: AbortSignal.timeout(30000) });
       if (!news.ok) throw Error('Market news feed failed');

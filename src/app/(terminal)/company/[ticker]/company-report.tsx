@@ -1,4 +1,5 @@
 "use client";
+import {pageRead} from "@/lib/page-read";
 import { reviewAssumptions } from "@/lib/assumption-review";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -163,9 +164,8 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/companies/" + encodeURIComponent(id));
-      if (!response.ok) throw new Error();
-      setCompany((await response.json()).company);
+      const json = await pageRead<{company:CompanyData}>("/api/companies/"+encodeURIComponent(id));
+      setCompany(json.company);
     } catch {
       setCompany(null);
     } finally {
@@ -334,7 +334,7 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
     return (
       <div>
         <div className="p-10 text-center">
-          <Empty description="暂时无法读取标的，请重试" />
+          <Empty description="暂时无法读取标的，请重试" /><Button className="mt-4" onClick={load}>重试</Button>
           <Button className="mt-4" onClick={() => router.push("/valuation/board")}>
             返回看板
           </Button>

@@ -28,10 +28,21 @@ const globalForPrisma = globalThis as unknown as {
   prismaBase: BasePrismaClient | undefined;
 };
 
+// Multiple Next.js entrypoints (routes, server rendering, instrumentation) can load
+// this module independently. Share one SQLite connection per user database per process.
+export function userDatabaseUrl(raw: string | undefined) {
+  const url = resolveSqliteUrl(raw);
+  if (!url?.startsWith("file:")) return url;
+  const [file, query] = url.split("?");
+  const params = new URLSearchParams(query);
+  params.set("connection_limit", "1");
+  return file + "?" + params.toString();
+}
+
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
-    datasources: { db: { url: resolveSqliteUrl(process.env.DATABASE_URL) } },
+    datasources: { db: { url: userDatabaseUrl(process.env.DATABASE_URL) } },
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 
@@ -44,7 +55,5 @@ export const prismaBase =
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-  globalForPrisma.prismaBase = prismaBase;
-}
+globalForPrisma.prisma = prisma;
+globalForPrisma.prismaBase = prismaBase;
