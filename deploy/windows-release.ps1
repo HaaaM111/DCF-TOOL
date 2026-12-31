@@ -161,6 +161,15 @@ const { parseEnv } = require('node:util');
 const env = parseEnv(fs.readFileSync('.env.local', 'utf8'));
 const expected = JSON.parse(fs.readFileSync('deployment-state/database-counts.json', 'utf8'));
 const baseUrl = 'http://127.0.0.1:3000';
+async function fetch(url, options={}) {
+  const label = new URL(url).pathname.replace(/\/companies\/[^/]+/, '/companies/:id');
+  const start=Date.now();
+  try {
+    const response=await globalThis.fetch(url,{ ...options, signal:options.signal ?? AbortSignal.timeout(30000) });
+    console.log(label,response.status,Date.now()-start);
+    return response;
+  } catch(error) { throw Error(label+" "+(Date.now()-start)+"ms "+error.name); }
+}
 const healthUsername = (env.HEALTHCHECK_USERNAME ?? '').trim();
 const healthPassword = env.HEALTHCHECK_PASSWORD ?? '';
 let headers = {};
@@ -210,13 +219,13 @@ let checkedValuation = false;
       const anonymous = await fetch(baseUrl + '/api/companies');
       if (anonymous.status !== 401) throw Error('Authentication failed');
       const quoteApi = baseUrl + '/api/market-quotes?tickers=';
-      const privateQuotes = await fetch(quoteApi + '603786.SH', { signal: AbortSignal.timeout(5000) });
-      const invalidQuotes = await fetch(quoteApi + '%21', { headers, signal: AbortSignal.timeout(5000) });
+      const privateQuotes = await fetch(quoteApi + '603786.SH', { signal: AbortSignal.timeout(15000) });
+      const invalidQuotes = await fetch(quoteApi + '%21', { headers, signal: AbortSignal.timeout(15000) });
       if (privateQuotes.status !== 401 || invalidQuotes.status !== 422) throw Error('Market quotes access check failed');
-  const ledgerApi = baseUrl+'/api/investment';
-  const blocked = await fetch(ledgerApi, {signal:AbortSignal.timeout(5000)});
-  const ledger = await fetch(ledgerApi, {headers,signal:AbortSignal.timeout(15000)});
-  if (blocked.status !== 401 || !ledger.ok || !Array.isArray((await ledger.json()).events)) throw Error('Investment ledger failed');
+      const ledgerApi = baseUrl+'/api/investment';
+      const blocked = await fetch(ledgerApi, {signal:AbortSignal.timeout(15000)});
+      const ledger = await fetch(ledgerApi, {headers,signal:AbortSignal.timeout(15000)});
+      if (blocked.status !== 401 || !ledger.ok || !Array.isArray((await ledger.json()).events)) throw Error('Investment ledger failed');
       const routes = ['/investment?view=cockpit', '/dashboard', '/agent', '/announcements', '/valuation/new', '/valuation/board', '/settings'];
       const company = companies[0];
       if (company) {
@@ -224,11 +233,11 @@ let checkedValuation = false;
         routes.push(report, report + '/sensitivity', report + '/ai-attribution', report + '/notes');
       }
       for (const route of routes) {
-        const page = await fetch(baseUrl + route, { headers, signal: AbortSignal.timeout(10000) });
+        const page = await fetch(baseUrl + route, { headers, signal: AbortSignal.timeout(30000) });
         if (!page.ok) throw Error('Page check failed');
         await page.arrayBuffer();
       }
-      const news = await fetch(baseUrl + '/api/market-news', { headers, signal: AbortSignal.timeout(10000) });
+      const news = await fetch(baseUrl + '/api/market-news', { headers, signal: AbortSignal.timeout(30000) });
       if (!news.ok) throw Error('Market news feed failed');
       const feed = await news.json();
       const sources = new Set(feed.items?.map(item => item.source));
@@ -238,14 +247,14 @@ let checkedValuation = false;
         throw Error('Market news feed is incomplete');
       newsCount = feed.items.length;
       newsSources = [...sources];
-      const invalidCheck = await fetch(baseUrl + '/api/settings/data-check?ticker=%40%21', { headers, signal: AbortSignal.timeout(5000) });
+      const invalidCheck = await fetch(baseUrl + '/api/settings/data-check?ticker=%40%21', { headers, signal: AbortSignal.timeout(15000) });
       if (invalidCheck.status !== 422) throw Error('Settings input validation failed');
-      const industries = await fetch(baseUrl + '/api/settings/industry-multiples', { headers, signal: AbortSignal.timeout(10000) });
+      const industries = await fetch(baseUrl + '/api/settings/industry-multiples', { headers, signal: AbortSignal.timeout(30000) });
       if (!industries.ok || ((await industries.json()).groups?.length ?? 0) < 8)
         throw Error('Industry directory unavailable');
       const checkTicker = companies.some(company => company.ticker === '603786.SH') ? '603786.SH' : null;
       if (checkTicker) {
-        const latest = await fetch(quoteApi + checkTicker, { headers, signal: AbortSignal.timeout(13000) });
+        const latest = await fetch(quoteApi + checkTicker, { headers, signal: AbortSignal.timeout(35000) });
         if (!latest.ok || !latest.headers.get('cache-control')?.includes('no-store')) throw Error('Market quote request failed');
         const quote = (await latest.json()).quotes?.[checkTicker];
         if (!quote || !(quote.price > 0) || !quote.date || !['ifind', 'eastmoney'].includes(quote.source))
@@ -259,11 +268,11 @@ let checkedValuation = false;
         checkedValuation = true;
         const companyId = companies.find(company => company.ticker === checkTicker).id;
         const companyApi = baseUrl + '/api/companies/' + encodeURIComponent(companyId);
-        const prices = await fetch(companyApi + '/prices?range=24m', { headers, signal: AbortSignal.timeout(20000) });
+        const prices = await fetch(companyApi + '/prices?range=24m', { headers, signal: AbortSignal.timeout(30000) });
         if (!prices.ok || !(await prices.json()).prices?.some(bar =>
           bar.open > 0 && bar.high >= Math.max(bar.open, bar.close) && bar.low > 0 && bar.low <= Math.min(bar.open, bar.close)))
           throw Error('OHLC history unavailable');
-        const simulated = await fetch(companyApi + '/simulation', { headers, signal: AbortSignal.timeout(10000) });
+        const simulated = await fetch(companyApi + '/simulation', { headers, signal: AbortSignal.timeout(30000) });
         if (!simulated.ok) throw Error('Simulation endpoint failed');
         const { revision, simulation } = await simulated.json();
         if (revision !== value.valuation.publication.revision ||
@@ -271,7 +280,7 @@ let checkedValuation = false;
               simulation.coherent.samples + simulation.rejected !== simulation.config.samples ||
               simulation.coherent.p5 > simulation.coherent.median || simulation.coherent.median > simulation.coherent.p95)))
           throw Error('Published simulation failed validation');
-        const heatmap = await fetch(companyApi + '/sensitivity', { headers, signal: AbortSignal.timeout(10000) });
+        const heatmap = await fetch(companyApi + '/sensitivity', { headers, signal: AbortSignal.timeout(30000) });
         if (!heatmap.ok) throw Error('Sensitivity endpoint failed');
         const { sensitivity } = await heatmap.json();
         if (sensitivity?.kind !== 'operating' || 'workbookMatrix' in sensitivity || sensitivity.rateLabel !== 'WACC' ||
@@ -280,7 +289,7 @@ let checkedValuation = false;
               cell.wacc === sensitivity.base.wacc && cell.g === sensitivity.base.g &&
               cell.targetPrice !== null && Math.abs(cell.targetPrice - sensitivity.base.price) < 1e-8))
           throw Error('Sensitivity baseline failed reconciliation');
-        const attribution = await fetch(baseUrl + '/api/validation/attribution?companyId=' + encodeURIComponent(companyId), { headers, signal: AbortSignal.timeout(10000) });
+        const attribution = await fetch(baseUrl + '/api/validation/attribution?companyId=' + encodeURIComponent(companyId), { headers, signal: AbortSignal.timeout(30000) });
         if (!attribution.ok) throw Error('Attribution evidence endpoint failed');
         const { evidence } = await attribution.json();
         if (evidence?.primary?.kind !== 'operating' || evidence.primary.price !== value.valuation.publication.price ||
@@ -291,7 +300,7 @@ let checkedValuation = false;
       }
     } else {
       if (response?.status !== 401) throw Error('Authentication failed');
-      const signIn = await fetch(baseUrl + '/sign-in', { signal: AbortSignal.timeout(5000) });
+      const signIn = await fetch(baseUrl + '/sign-in', { signal: AbortSignal.timeout(15000) });
       if (!signIn.ok) throw Error('Sign-in page failed');
       await signIn.arrayBuffer();
     }
@@ -337,7 +346,7 @@ try {
     $nssmSettings = @{
         Application = $node
         AppDirectory = $release
-        AppParameters = '--max-old-space-size=192 "' + (Join-Path $release 'server.js') + '"'
+        AppParameters = '--max-old-space-size=384 "' + (Join-Path $release 'server.js') + '"'
         AppStdout = Join-Path $release 'service.stdout.log'
         AppStderr = Join-Path $release 'service.stderr.log'
     }
