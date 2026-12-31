@@ -17,20 +17,29 @@ import { analyzeOperatingModel, operatingInputAudit, operatingSimulationReport, 
 import { calculateOperatingValuation } from "@/lib/operating-valuation";
 import type { PrimaryValuation } from "@/lib/primary-valuation";
 export interface ToolContext {companyId:string;assumptions:DcfAssumptions|null;primary:PrimaryValuation;operatingInput:OperatingModelInput|null;company:CompanyBasics&Comparable&{debt?:number;kd?:number;taxRate?:number};peerValuation:()=>ReturnType<typeof calculatePeerValuation>;cfg:LlmConfig;signal:AbortSignal;announcements:unknown[]}
-export function createValuationTools(ctx:ToolContext,observe:(name:string,result:unknown)=>void,status:(text:string)=>void){
+export function createValuationTools(ctx:ToolContext,observe:(name:string,result:unknown)=>string,status:(text:string)=>void){
   const legacy = ctx.primary.kind === "legacy" ? ctx.assumptions : null;
   const operating = ctx.operatingInput;
   const unavailable = { status: "insufficient_data", message: "缺少可用于此计算的已核验底稿或假设" };
   const execute=<T>(name:string,label:string,fn:(args:T)=>Promise<unknown>|unknown)=>async(args:T)=>{
     ctx.signal.throwIfAborted();status(label);
-    try{const result=await fn(args);ctx.signal.throwIfAborted();observe(name,result);return result;}catch{const result={status:"error",message:"工具执行失败或数据不可用，请检查参数与服务配置"};observe(name,result);return result;}
+    try {
+      const result = await fn(args);
+      ctx.signal.throwIfAborted();
+      const data = result && typeof result === "object" && !Array.isArray(result) ? result : { data: result };
+      return { ...data, evidenceId: observe(name, data) };
+    } catch {
+      ctx.signal.throwIfAborted();
+      const error = { status: "error", message: "工具执行失败或数据不可用，请检查参数与服务配置" };
+      return { ...error, evidenceId: observe(name, error) };
+    }
   };
   return {
     get_financial_context:tool({description:"读取公司财务数据、已发布估值、来源和公告。数值解读须引用工具证据。",inputSchema:z.object({}).strict(),execute:execute("get_financial_context","读取已保存财务数据…",()=>({company:ctx.company,primary:ctx.primary,announcements:ctx.announcements,review:legacy?reviewAssumptions(legacy,ctx.company):null}))}),
     calculate_dcf:tool({description:"读取主估值口径。已发布经营底稿用于 FCFF、ReOI 与 AOIG 勾稽，简化模型仅作参考。",inputSchema:z.object({}).strict(),execute:execute("calculate_dcf","正在计算 DCF…",()=>{
       if (operating) {
         const result=calculateOperatingValuation(operating);
-        return {primary:ctx.primary,prices:result.prices,bridge:result.bridge,terminal:result.terminal,reconciliation:result.reconciliation,inputAudit:operatingInputAudit(operating)};
+        return {primary:ctx.primary,prices:result.prices,bridge:result.bridge,terminal:result.terminal,reconciliation:result.reconciliation,inputAudit:operatingInputAudit(operating),evidence:operating.evidence ?? []};
       }
       return legacy ? { primary: ctx.primary, legacy: calcDcf(legacy,ctx.company) } : { ...unavailable, primary: ctx.primary };
     })}),

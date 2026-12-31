@@ -1,4 +1,5 @@
 import "server-only";
+import { peerGroup } from "./business-peers";
 import { writeAppSetting } from "./app-setting-write";
 import { resolveFinancials, resolvePriceHistory } from "./data-source";
 import { fetchEastAnnualEbit, fetchEastBankParentBook, isEastMoneyEnabled } from "./eastmoney-client";
@@ -13,8 +14,12 @@ const memberLimit = 12;
 const prefix = (industry: string) => `industry-multiples:v1:${Buffer.from(industry).toString("hex")}:`;
 const inFlight = new Map<string, Promise<IndustrySnapshot | null>>();
 
-async function workspaceIssuers() {
+async function workspaceIssuers(companyId?:string) {
+  if (!companyId) return [];
+  const subject=await prisma.company.findUnique({where:{id:companyId},select:{userId:true}});
+  if (!subject) return [];
   return prisma.company.findMany({
+    where:{userId:subject.userId},
     select: { id: true, ticker: true, name: true, industry: true }, orderBy: { ticker: "asc" },
   });
 }
@@ -80,11 +85,11 @@ async function readMember(member: PeerCandidate, start: string, end: string, ind
   };
 }
 
-async function collectIndustry(industry: string) {
-  const issuers = await workspaceIssuers();
+async function collectIndustry(industry: string, focus?: PeerCandidate[], companyId?:string) {
+  const issuers = await workspaceIssuers(companyId);
   const members = industryCatalog(issuers).get(industry);
-  if (!members?.size) return null;
-  const candidates = [...members.values()].slice(0, memberLimit);
+  const candidates = focus ?? [...(members?.values() ?? [])].slice(0, memberLimit);
+  if (!candidates.length) return null;
   const ids = new Map(issuers.map((row) => [row.ticker.toUpperCase(), row.id]));
   const { start, end } = mainlandCloseWindow(new Date());
   const resolved = [];
@@ -98,9 +103,15 @@ async function collectIndustry(industry: string) {
   for (const { data } of resolved) {
     if (data) periodCounts.set(data.period, (periodCounts.get(data.period) ?? 0) + 1);
   }
-  const period = [...periodCounts].sort(([a, ac], [b, bc]) => bc - ac || b.localeCompare(a))[0]?.[0];
+  const anchor = focus ? resolved[0]?.data : null;
+  const period = anchor?.period ?? [...periodCounts].sort(([a, ac], [b, bc]) => bc - ac || b.localeCompare(a))[0]?.[0];
   if (!period) return null;
-  const date = resolved.flatMap(({ data }) => data?.period === period ? [...data.quoteMap.keys()] : []).sort().at(-1);
+  const dates = new Map<string, number>();
+  for (const { data } of resolved) if (data?.period === period) {
+    for (const d of data.quoteMap.keys()) if (!anchor || anchor.quoteMap.has(d)) dates.set(d, (dates.get(d) ?? 0) + 1);
+  }
+  const days = [...dates.keys()].sort().reverse();
+  const date = (anchor ? days.find(d => dates.get(d)! >= 4) : null) ?? days[0];
   if (!date) return null;
   const samples: IndustrySample[] = [];
   const excluded: IndustrySnapshot["excluded"] = [];
@@ -136,4 +147,51 @@ export async function getIndustryData(industry: string, force = false) {
   const updated = await refresh.catch(() => null);
   if (updated && (!previous || updated.date >= previous.date)) return { snapshot: updated, mode: "refreshed" as const };
   return { snapshot: previous, mode: "fallback" as const };
+}
+
+const peerKey = (id:string) => "business-peers:v2:" + id;
+export async function readPeerSnapshot(ticker:string,id:string) {
+  const row = await prisma.appSetting.findUnique({ where: { key: peerKey(id) } });
+  if (!row) return null;
+  try {
+    const snapshot = industrySnapshotSchema.parse(JSON.parse(row.value));
+    return snapshot.samples.some(sample=>sample.ticker===ticker.toUpperCase()) ? snapshot : null;
+  } catch {
+    return null;
+  }
+}
+
+// A company-specific basket cannot share the industry-wide cache or another issuer's ranking.
+export async function getPeerData(company: {id:string; ticker:string; name:string; industry:string}) {
+  const [group, cached] = await Promise.all([
+    workspaceIssuers(company.id).then(issuers => peerGroup(company, issuers)), readPeerSnapshot(company.ticker,company.id),
+  ]);
+  const industry = group.industry;
+  if (cached && cached.industry.includes("-") && ((!group.business && (!company.industry || company.industry===cached.industry)) || (group.candidates.length < 2 && industry===cached.industry))) {
+    return { ...group, industry: cached.industry, mode:"fallback", snapshot:cached };
+  }
+  if (!industry || !industryNameSchema.safeParse(industry).success || group.candidates.length < 2) {
+    return { ...group, mode: null, snapshot: null };
+  }
+  const key = peerKey(company.id);
+  const previous = cached && cached.industry === industry
+    && [...cached.samples,...cached.excluded].map(p=>p.ticker).sort().join() === group.candidates.map(p=>p.ticker).sort().join()
+    ? cached : null;
+  if (previous && Date.now()-Date.parse(previous.collectedAt) < ttl) return { ...group, mode:"stored", snapshot:previous };
+  let refresh = inFlight.get(key);
+  if (!refresh) {
+    refresh = collectIndustry(industry, group.candidates,company.id).then(async snapshot => {
+      if (!snapshot || !snapshot.samples.some(p => p.ticker === group.candidates[0].ticker)
+        || (previous && (snapshot.date < previous.date || (snapshot.date === previous.date
+          && snapshot.period === previous.period && snapshot.samples.length < previous.samples.length)))) return null;
+      await writeAppSetting(prisma, key, JSON.stringify(snapshot)).catch(() => undefined);
+      return snapshot;
+    }).finally(() => inFlight.delete(key));
+    inFlight.set(key,refresh);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const result = await Promise.race([refresh.catch(()=>null),new Promise<null>(resolve=>{
+    timer=setTimeout(()=>resolve(null),18000);
+  })]).finally(()=>clearTimeout(timer));
+  return { ...group, mode:result ? "refreshed":"fallback", snapshot:result ?? previous };
 }

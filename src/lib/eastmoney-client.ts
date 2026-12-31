@@ -43,11 +43,11 @@ const SEARCH_TOKEN = "D43BF722C8E33BDC906FB84D85E326E8";
 const PUSH2_HOSTS = [PUSH2_BASE, "https://push2delay.eastmoney.com"];
 
 /** 单次 HTTP 请求超时 */
-const REQUEST_TIMEOUT_MS = 8000;
+const REQUEST_TIMEOUT_MS = 15000;
 /** 每个主机的失败重试次数 */
-const MAX_RETRIES = 1;
+const MAX_RETRIES = 3;
 /** 重试间隔（ms） */
-const RETRY_BASE_DELAY_MS = 400;
+const RETRY_BASE_DELAY_MS = 600;
 
 /** 是否启用东财数据源（默认启用；显式设置 EASTMONEY_ENABLED=false 可关闭） */
 export function isEastMoneyEnabled(): boolean {
@@ -116,13 +116,13 @@ function isRetryable(err: unknown): boolean {
 }
 
 /** GET 请求 + 超时 + 重试，返回解析后的 JSON */
-async function eastGet<T>(url: string, label: string, retries = MAX_RETRIES, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
+async function eastGet<T>(url: string, label: string, fast = false): Promise<T> {
   let lastErr: unknown;
 
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  for (let attempt = 0; attempt <= (fast ? 0 : MAX_RETRIES); attempt++) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), fast ? 1150 : REQUEST_TIMEOUT_MS);
       try {
         const res = await fetch(url, {
           headers: {
@@ -142,13 +142,13 @@ async function eastGet<T>(url: string, label: string, retries = MAX_RETRIES, tim
       }
     } catch (err) {
       lastErr = err;
-      if (attempt >= retries || !isRetryable(err)) break;
+      if (fast || attempt >= MAX_RETRIES || !isRetryable(err)) break;
       await sleep(RETRY_BASE_DELAY_MS * Math.pow(2, attempt));
     }
   }
 
   if (lastErr instanceof Error && lastErr.name === "AbortError") {
-    throw new Error(`东财请求超时 [${label}]，已重试 ${retries} 次`);
+    throw new Error(`东财请求超时 [${label}]，已重试 ${MAX_RETRIES} 次`);
   }
   if (lastErr instanceof Error) {
     throw new Error(`东财请求失败 [${label}]：${lastErr.message}`);
@@ -164,13 +164,12 @@ async function eastGetWithFailover<T>(
   hosts: string[],
   path: string,
   label: string,
-  retries = MAX_RETRIES,
-  timeoutMs = REQUEST_TIMEOUT_MS,
+  fast = false,
 ): Promise<T> {
   const errors: string[] = [];
   for (const host of hosts) {
     try {
-      return await eastGet<T>(host + path, label, retries, timeoutMs);
+      return await eastGet<T>(host + path, label, fast);
     } catch (err) {
       errors.push((err as Error).message);
     }
@@ -208,8 +207,7 @@ export async function fetchEastQuote(ticker: string) {
     PUSH2_HOSTS,
     url,
     `quote ${ticker}`,
-    0,
-    5000,
+    true,
   );
   const parsed = quoteSchema.safeParse(raw);
 
@@ -231,6 +229,7 @@ export async function fetchEastQuote(ticker: string) {
     close,
     volume: d.f47 ?? 0,
     date,
+    timestampSeconds: d.f124,
     name: d.f58 ?? "",
     // 总市值（元）/ 最新价（元） = 总股本（股）；单位统一为 亿股
     shares: d.f116
@@ -261,6 +260,8 @@ export async function fetchEastPriceHistory(
   ticker: string,
   startDate: string,
   endDate: string,
+  adjusted = false,
+  execution = false,
 ) {
   const secid = toSecid(ticker);
   const beg = startDate.replace(/-/g, "");
@@ -268,7 +269,7 @@ export async function fetchEastPriceHistory(
   const url =
     `/api/qt/stock/kline/get?secid=${secid}` +
     "&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58" +
-    `&klt=101&fqt=0&beg=${beg}&end=${end}`;
+    `&klt=101&fqt=${adjusted ? 1 : 0}&beg=${beg}&end=${end}`;
 
   const raw = await eastGetWithFailover<unknown>(
     [PUSH2HIS_BASE],
@@ -281,11 +282,14 @@ export async function fetchEastPriceHistory(
   }
 
   return parsed.data.data.klines.flatMap((line) => {
-    const [rawDate, rawOpen, rawClose, rawHigh, rawLow, volume] = line.split(",");
+    const [rawDate, rawOpen, rawClose, rawHigh, rawLow, volume, turnover] = line.split(",");
     const date = normalizeQuoteDay(rawDate);
     const close = Number(rawClose);
     return date && date >= startDate && date <= endDate && Number.isFinite(close) && close > 0
       ? [{ date, close, ...priceRange(Number(rawOpen), Number(rawHigh), Number(rawLow), close),
+        ...(execution ? {
+          turnover: Number(turnover),
+        } : {}),
         volume: Number.isFinite(Number(volume)) ? Number(volume) : 0 }] : [];
   });
 }
@@ -492,13 +496,6 @@ export async function fetchEastReportedCash(ticker: string, reportDate: string) 
   return row?.MONETARYFUNDS == null ? null : row.MONETARYFUNDS / 1e8;
 }
 
-/** 保留 main 的货币资金入口；调用方需要同期数据时使用 fetchEastReportedCash。 */
-export async function fetchEastCash(ticker: string): Promise<number> {
-  const cash = await fetchEastReportedCash(ticker, lastAnnualReportDate());
-  if (cash === null) throw new Error(`东财资产负债表无 ${ticker} 的货币资金`);
-  return cash;
-}
-
 async function readEastCashFlow(ticker: string, periodEnd: string) {
   const url = `${EMWEB_BASE}/PC_HSF10/NewFinanceAnalysis/XjllbAjaxNew`
     + `?companyType=4&reportDateType=0&reportType=1&dates=${periodEnd}&code=${toEmCode(ticker)}`;
@@ -535,11 +532,7 @@ export async function fetchEastFinancials(ticker: string) {
     `${DATACENTER_BASE}/api/data/v1/get?reportName=RPT_F10_FINANCE_MAINFINADATA` +
     "&columns=ALL&pageNumber=1&pageSize=1&sortTypes=-1&sortColumns=REPORT_DATE" +
     `&filter=(SECURITY_CODE%3D%22${code}%22)(REPORT_DATE%3D%27${reportDate}%27)`;
-  const [mainRaw, balRow, cfRow] = await Promise.all([
-    eastGet<unknown>(mainUrl, `financials ${ticker}`),
-    readEastBalance(ticker, reportDate).catch(() => undefined),
-    readEastCashFlow(ticker, reportDate).catch(() => undefined),
-  ]);
+  const mainRaw = await eastGet<unknown>(mainUrl, `financials ${ticker}`);
   const mainParsed = mainFinSchema.safeParse(mainRaw);
   const mainRow = mainParsed.success && mainParsed.data.success
     ? mainParsed.data.result?.data?.find((row) => row.SECURITY_CODE === code && matchesReportPeriod(row.REPORT_DATE, reportDate))
@@ -549,9 +542,13 @@ export async function fetchEastFinancials(ticker: string) {
   }
 
   // 2) 资产负债表（emweb）：归母净资产 / 有息负债
+  const [balRow, cfRow] = await Promise.all([
+    readEastBalance(ticker, reportDate).catch(() => undefined),
+    readEastCashFlow(ticker, reportDate).catch(() => undefined),
+  ]);
 
   // 归母净资产：优先资产负债表 TOTAL_PARENT_EQUITY；兜底主表 TOTAL_EQUITY_PK（可能含少数股东权益）
-  const bookValue = balRow?.TOTAL_PARENT_EQUITY ?? mainRow.TOTAL_EQUITY_PK;
+  const bookValue = balRow?.TOTAL_PARENT_EQUITY;
   // 有息负债：15 项科目求和，口径对齐 iFinD ths_interest_bearing_debt_stock（不含应付利息）
   const DEBT_KEYS = [
     "SHORT_LOAN",
@@ -613,4 +610,27 @@ export async function fetchEastFinancials(ticker: string) {
     missingFields: missingFinancialFields({ cash: balRow?.MONETARYFUNDS, debt, shares: mainRow.TOTAL_SHARE,
       e0: mainRow.PARENTNETPROFIT, revenue: mainRow.TOTALOPERATEREVE, bookValue, cfo, capex, da, totalAssets }),
   };
+}
+
+export async function fetchExecutionActions(ticker:string){
+ const params=new URLSearchParams({reportName:"RPT_SHAREBONUS_DET",columns:"SECUCODE,EX_DIVIDEND_DATE,BONUS_IT_RATIO,PRETAX_BONUS_RMB,ASSIGN_PROGRESS",filter:'(SECURITY_CODE="'+ticker.slice(0,6)+'")',sortColumns:"REPORT_DATE",sortTypes:"-1",pageNumber:"1",pageSize:"100",source:"WEB",client:"WEB"});
+ const response=await eastGet<unknown>(DATACENTER_BASE+"/api/data/v1/get?"+params.toString(),"actions "+ticker);
+ const parsed=z.object({success:z.literal(true),result:z.object({pages:z.number().int().max(1),data:z.array(z.object({
+    SECUCODE:z.literal(ticker),EX_DIVIDEND_DATE:z.string().nullable(),ASSIGN_PROGRESS:z.string().nullable(),
+    BONUS_IT_RATIO:z.number().nonnegative().nullable(),PRETAX_BONUS_RMB:z.number().nonnegative().nullable()
+ }))})}).parse(response);
+ const actions=new Map<string,{cashPerShare:number;multiplier:number}>();
+ for(const row of parsed.result.data){
+  if(!row.EX_DIVIDEND_DATE || row.ASSIGN_PROGRESS!=="实施分配")continue;
+  const date=z.iso.date().parse(row.EX_DIVIDEND_DATE.slice(0,10));
+  if(actions.has(date))throw new Error("同日分配方案需复核");
+  actions.set(date,{cashPerShare:(row.PRETAX_BONUS_RMB??0)/10,multiplier:1+(row.BONUS_IT_RATIO??0)/10});
+ }
+ return actions;
+}
+
+export async function fetchEastCash(ticker: string): Promise<number> {
+  const cash = await fetchEastReportedCash(ticker, lastAnnualReportDate());
+  if (cash === null) throw new Error(`东财资产负债表无 ${ticker} 的货币资金`);
+  return cash;
 }

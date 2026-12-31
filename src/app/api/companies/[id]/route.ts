@@ -12,10 +12,10 @@ import { assumptionsSchema, companySchema } from "@/lib/validation";
 import { companyAccessWhere, getAuthenticatedUserId, isAdministrator } from "@/lib/auth";
 import { activeOperatingKey, operatingPublicationPrefix, operatingRevisionPrefix } from "@/lib/operating-model-store";
 import {
-  calcDcf,
   classifyQuadrant,
   diagnoseNarrative,
 } from "@/lib/dcf";
+import { reviewLegacyDcf } from "@/lib/legacy-dcf-review";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -99,6 +99,8 @@ export async function PUT(req: NextRequest) {
     );
   }
   const c = cParsed.data;
+  const reviewed = aParsed.success ? reviewLegacyDcf(aParsed.data, c) : null;
+  if (reviewed && "issue" in reviewed) return jsonError(reviewed.issue, 422, "DCF_MODEL_NOT_APPLICABLE");
 
   // 更新公司档案（用户库）
   await prisma.company.update({
@@ -106,14 +108,9 @@ export async function PUT(req: NextRequest) {
     data: companyFields(c),
   });
 
-  if (aParsed.success) {
+  if (aParsed.success && reviewed) {
     const a = aParsed.data;
-    const output = calcDcf(a, {
-      currentPrice: c.currentPrice,
-      shares: c.shares,
-      netCash: c.netCash,
-      e0: c.e0,
-    });
+    const { output } = reviewed;
     const snapshotFields = {
       targetPrice: output.forward.adjustedTargetPrice,
       upside: output.forward.adjustedUpside,

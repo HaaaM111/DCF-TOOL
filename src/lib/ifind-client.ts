@@ -71,7 +71,7 @@ let refreshPromise: Promise<string> | null = null; // 防止并发刷新
 
 /** 是否有可用的 refresh_token */
 export function hasIfindCredentials(): boolean {
-  return !!process.env.IFIND_REFRESH_TOKEN;
+  return process.env.IFIND_FALLBACK_ENABLED !== "false" && !!process.env.IFIND_REFRESH_TOKEN;
 }
 
 /**

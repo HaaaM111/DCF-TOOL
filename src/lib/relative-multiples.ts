@@ -13,12 +13,44 @@ export function compareMultiples(subject:Comparable,peers:Comparable[]){
     {name:"EV/EBIT",den:(p:Comparable)=>p.ebit,numerator:ev,enterprise:true},
   ];
   const methods=specs.map(m=>{
-    const values=peers.filter(p=>p.ticker!==subject.ticker).map(p=>ratio(m.numerator(p),m.den(p))).filter((v):v is number=>v!==null);
+    const eligible = peers.flatMap((peer) => {
+      if (peer.ticker === subject.ticker) return [];
+      const value = ratio(m.numerator(peer), m.den(peer));
+      return value === null ? [] : [{ ticker: peer.ticker, value }];
+    });
+    const values = eligible.map(({ value }) => value);
     const med=median(values),mean=values.length?values.reduce((a,b)=>a+b,0)/values.length:null,den=m.den(subject);
     const available=values.length>=3&&med!==null&&den!==undefined&&den>0&&(!m.enterprise||subject.netCash!==undefined);
     const bridge=m.enterprise?(subject.netCash??0):0;
-    return {name:m.name,count:values.length,mean,median:med,current:ratio(m.numerator(subject),den),equityValue:available?med!*den!+bridge:null,meanEquityValue:available?mean!*den!+bridge:null,status:available?"available":"insufficient_data",reason:available?null:"需至少三家有效同行及同口径财务字段；缺失值不按零处理"};
+    const leaveOneOut = eligible.length >= 3 ? eligible.map(({ ticker }, index) => ({
+      ticker, median: median(values.filter((_, i) => i !== index))!,
+    })) : [];
+    return {name:m.name,count:values.length,mean,median:med,current:ratio(m.numerator(subject),den),equityValue:available?med!*den!+bridge:null,meanEquityValue:available?mean!*den!+bridge:null,status:available?"available":"insufficient_data",reason:available?null:"需至少三家有效同行及同口径财务字段；缺失值不按零处理",
+      leaveOneOut: leaveOneOut.length ? {
+        low: Math.min(...leaveOneOut.map((item) => item.median)),
+        high: Math.max(...leaveOneOut.map((item) => item.median)),
+        remainingCount: eligible.length - 1,
+        cases: leaveOneOut,
+      } : null,
+    };
   });
   const valid=methods.map(m=>m.equityValue).filter((v):v is number=>v!==null);
   return {methods,relativeValue:median(valid),meanValue:valid.length?valid.reduce((a,b)=>a+b,0)/valid.length:null,status:valid.length?"available":"insufficient_data",primaryBasis:"peer_median" as const};
+}
+
+/** Smaller rank distance means closer profitability inside the verified industry group. */
+export function peerFundamentalDistances(subject: Comparable, peers: Comparable[]) {
+  const valid = [subject, ...peers].filter((item) => Number.isFinite(item.e0) && item.bookValue > 0 && item.revenue > 0);
+  if (!valid.includes(subject) || valid.length < 3) return new Map<string, number>();
+  const ranks = (metric: (item: Comparable) => number) => new Map(valid.map((item) => {
+    const value = metric(item);
+    return [item.ticker, valid.filter((other) => metric(other) < value).length
+      + (valid.filter((other) => metric(other) === value).length - 1) / 2] as const;
+  }));
+  const roe = ranks((item) => item.e0 / item.bookValue);
+  const margin = ranks((item) => item.e0 / item.revenue);
+  return new Map(valid.filter((item) => item !== subject).map(({ ticker }) => [
+    ticker, (Math.abs(roe.get(ticker)! - roe.get(subject.ticker)!)
+      + Math.abs(margin.get(ticker)! - margin.get(subject.ticker)!)) / (2 * (valid.length - 1)),
+  ]));
 }

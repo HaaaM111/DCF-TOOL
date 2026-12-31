@@ -167,7 +167,7 @@ export async function fetchCompanyAnnouncements(
   const { secCode, market, from, to } = await resolveCompany(companyId, clampedDays);
   const orgId = await fetchOrgId(secCode);
   if (!orgId) {
-    throw new SyncServiceError(`巨潮未找到 ${secCode} 的 orgId`, 404, "ORGID_NOT_FOUND");
+    throw new SyncServiceError(`未找到 ${secCode} 的公告档案`, 404, "ORGID_NOT_FOUND");
   }
 
   const fetched = await fetchAnnouncements(secCode, orgId, market, fmtDate(from), fmtDate(to));
@@ -196,7 +196,7 @@ export async function storeCompanyAnnouncements(
     const { secCode, market, from, to } = await resolveCompany(companyId, DEFAULT_DAYS);
     const orgId = await fetchOrgId(secCode);
     if (!orgId) {
-      throw new SyncServiceError(`巨潮未找到 ${secCode} 的 orgId`, 404, "ORGID_NOT_FOUND");
+      throw new SyncServiceError(`未找到 ${secCode} 的公告档案`, 404, "ORGID_NOT_FOUND");
     }
     const fetched = await fetchAnnouncements(secCode, orgId, market, fmtDate(from), fmtDate(to));
     candidates = fetched.map(toCandidate);

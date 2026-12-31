@@ -14,7 +14,10 @@ export default async function CompanyLayout({ children, params }: CompanyRoutePr
             <h2 className="text-lg font-semibold">{company.name}</h2>
             <span className="font-mono text-xs text-terminal-muted">{company.ticker}</span>
           </div>
+          <div className="flex gap-2">
+          {/^\d{6}\.(SH|SZ|BJ)$/.test(company.ticker) && <Link href={`/investment?view=cockpit&ticker=${company.ticker}`} className="rounded-md bg-terminal-accent px-2.5 py-1.5 text-xs" style={{color:"var(--on-accent)"}}>投资工作台</Link>}
           <Link href={`/model/edit?id=${encodeURIComponent(company.id)}`} className="rounded-md border border-terminal-line px-2.5 py-1.5 text-xs hover:bg-terminal-hover">改假设</Link>
+          </div>
         </div>
         <CompanyTabs ticker={company.ticker} />
       </div>

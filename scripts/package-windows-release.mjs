@@ -17,6 +17,8 @@ const configName = path.basename(build);
 fs.cpSync(path.join(build, 'static'), path.join(output, configName, 'static'), { recursive: true });
 if (fs.existsSync('public')) fs.cpSync('public', path.join(output, 'public'), { recursive: true, filter: allowed });
 
+fs.mkdirSync(path.join(output, 'prisma'), { recursive: true });
+fs.copyFileSync('prisma/investment.sql', path.join(output, 'prisma/investment.sql'));
 const runtime = path.join(output, 'runtime');
 fs.mkdirSync(runtime);
 fs.copyFileSync(process.execPath, path.join(runtime, 'node.exe'));

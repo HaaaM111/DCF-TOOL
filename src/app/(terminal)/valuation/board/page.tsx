@@ -211,10 +211,7 @@ export default function DashboardPage() {
       width: 120,
       render: (_, r) => (
         <div>
-          <button type="button" onClick={() => setSelectedId(r.id)} aria-pressed={selected?.id === r.id}
-            className="block w-full truncate text-left font-medium text-terminal-ink hover:text-terminal-link focus-visible:outline focus-visible:outline-terminal-accent" title={r.name}>
-            {r.name}
-          </button>
+          <Link href={"/company/"+encodeURIComponent(r.ticker)} className="block truncate font-medium text-terminal-link hover:underline" title={"查看"+r.name+"详情"}>{r.name}</Link>
           <div className="font-mono text-[11px] text-terminal-muted">{r.ticker}</div>
         </div>
       ),
@@ -391,7 +388,7 @@ export default function DashboardPage() {
       width: 150,
       render: (_, r) => (
         <div>
-          <div className="font-medium text-terminal-ink">{r.name}</div>
+          <Link className="font-medium text-terminal-link hover:underline" href={companies.some(c=>c.ticker===r.ticker) ? "/company/"+encodeURIComponent(r.ticker) : "/valuation/new?ticker="+encodeURIComponent(r.ticker)}>{r.name}</Link>
           <div className="font-mono text-[11px] text-terminal-muted">{r.ticker}</div>
         </div>
       ),
@@ -510,6 +507,7 @@ export default function DashboardPage() {
         subtitle="正向 20 年 DCF 内在价值 + 逆向终局现金流 L 反算 · 安全：服务端二次校验"
         actions={
           <Space wrap size={6}>
+            <Button href="/investment?view=screen">基本面筛选</Button>
             <Button icon={<ReloadOutlined />} onClick={() => { void loadData(); setQuoteRefresh(key => key + 1); }}>
               刷新
             </Button>
@@ -560,10 +558,11 @@ export default function DashboardPage() {
                 const value = field === "currentPrice" ? marketQuotePrice(quote?.price ?? row.currentPrice, row.ticker)
                   : field === "marketCap" ? fmt(quote ? quote.price * row.shares : row.marketCap)
                   : String(row[field] ?? "—");
-                return <div key={field}><span>{String(col.title)}</span><strong>{value}</strong></div>;
+                return <div key={field}><span>{String(col.title)}</span><strong>{field==="name"?<Link href={"/company/"+encodeURIComponent(row.ticker)}>{value}</Link>:value}</strong></div>;
               })}</div>;
             } }}
             dataSource={filtered}
+            onRow={row=>({onClick: e=>{if(!(e.target as HTMLElement).closest("a,button"))setSelectedId(row.id)}})}
             rowClassName={(company) => company.id === selected?.id ? "watchlist-selected" : ""}
             loading={loading}
             scroll={{ x: 680, y: 420 }}

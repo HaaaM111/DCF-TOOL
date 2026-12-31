@@ -1,11 +1,13 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Alert, App, Button, Card, Collapse, Descriptions, Input, Popconfirm, Space, Table, Typography } from "antd";
+import { Alert, App, Button, Card, Collapse, Descriptions, Input, Popconfirm, Segmented, Space, Table, Typography } from "antd";
 import { OperatingSimulationResults } from "./company-operating-simulation";
 import { SensitivityHeatmap } from "./validation-charts";
-import type { OperatingModelReport } from "@/lib/operating-model-input";
+import { operatingModelInputSchema, type OperatingModelReport, type operatingPriceBridge } from "@/lib/operating-model-input";
+import { operatingEvidenceFields } from "@/lib/operating-valuation";
 import type { OperatingPublication } from "@/lib/primary-valuation";
+import OperatingModelEditor, { asEditableOperatingDraft, type OperatingDraft } from "./operating-model-editor";
 
 const { Paragraph, Text } = Typography;
 const maxInputLength = 32000;
@@ -28,8 +30,6 @@ function ValuationResult({ result }: { result: OperatingModelReport }) {
         { key: "valuation", label: "年末折现锚点", children: result.valuationDate },
         { key: "cutoff", label: "资料截止日", children: input.informationCutoff },
         { key: "rates", label: "WACC / 永续 g", children: `${pct.format(input.wacc)} / ${pct.format(input.terminalGrowth)}` },
-        { key: "opening", label: "基期来源", children: `${input.openingSource.name} · ${input.openingSource.availableOn}` },
-        { key: "forecast", label: "预测来源", children: `${input.forecastSource.name} · ${input.forecastSource.availableOn}` },
         { key: "terminal", label: "终值占经营价值", children: terminal.operatingValueShare === null ? "—" : pct.format(terminal.operatingValueShare) },
       ]} />
       <Alert
@@ -58,8 +58,8 @@ function ValuationResult({ result }: { result: OperatingModelReport }) {
         </Space>,
       }]} />}
       {input.quote && !result.marketComparable && <Alert type="warning" showIcon
-        title="市价比较与隐含增长率已停用"
-        description={`报价日 ${input.quote.date}。市价校验需要同日价格，并使用估值锚点当日已可得的资料。`}
+        title="市价比较与市场反算待核验"
+        description={`报价日 ${input.quote.date}。市价校验需要锚点同日价格及当日已可得的资料，凭证须完成核验。`}
       />}
       {bridge.equityValue <= 0 && <Alert type="warning" showIcon title="模型股权价值为非正值，请复核持续经营假设和权益桥接" />}
       <Paragraph className="break-words" style={{ marginBottom: 0 }}>
@@ -68,10 +68,23 @@ function ValuationResult({ result }: { result: OperatingModelReport }) {
         {" "}{input.currency} {amountUnit}。总股数 {amount(input.shares)} {shareUnit}。
       </Paragraph>
       {input.quote && result.marketComparable && <Text>
-        同日市价 {price(input.quote.price)}（{input.quote.source}），完整显性期模型隐含 g
+        同日市价 {price(input.quote.price)}，完整显性期模型隐含 g
         {" "}{result.impliedGrowth === null ? "无有效解" : pct.format(result.impliedGrowth)}。
+        {input.forecastDrivers && ` 固定收入、再投资和折现率后，市场隐含各年、各分部税后经营利润率统一调整 ${
+          result.impliedMarginShift === null ? "无有效解" : `${(result.impliedMarginShift * 100).toFixed(2)} 个百分点`}。`}
       </Text>}
-      <Collapse items={[{
+      <Collapse items={[...(input.evidence?.length ? [{
+        key: "evidence",
+        label: "字段凭证",
+        children: <Table size="small" rowKey={(_, index) => String(index)} pagination={false} scroll={{ x: 720 }}
+          dataSource={input.evidence} columns={[
+            { title: "字段", dataIndex: "field", render: (field: keyof typeof operatingEvidenceFields) => operatingEvidenceFields[field] },
+            { title: "期末", dataIndex: "periodEnd" },
+            { title: "可得日", dataIndex: "availableOn" },
+            { title: "版本", dataIndex: "edition", render: (edition: keyof typeof editionLabels) => editionLabels[edition] },
+            { title: "定位", dataIndex: "locator" },
+          ]} />,
+      }] : []), {
         key: "valuation-date",
         label: "估值日期与资料截止",
         children: <Text>基准日 {result.valuationDate} · 资料截止 {input.informationCutoff}
@@ -91,7 +104,8 @@ function ValuationResult({ result }: { result: OperatingModelReport }) {
           ]} />
           <Text type="secondary">
             {terminal.year}E 永续期首年 FCFF {amount(terminal.fcff)}，ReOI {amount(terminal.reoi)}，
-            经营终值现值 {amount(terminal.pvOperatingTerminal)}。
+            经营终值现值 {amount(terminal.pvOperatingTerminal)}。隐含 ROIC {terminal.impliedRoic === null ? "不适用" : pct.format(terminal.impliedRoic)}，
+            隐含再投资率 {terminal.reinvestmentRate === null ? "不适用" : pct.format(terminal.reinvestmentRate)}。
           </Text>
         </>,
       }, {
@@ -113,6 +127,11 @@ function ValuationResult({ result }: { result: OperatingModelReport }) {
   );
 }
 
+const editionLabels = { original: "原始披露", restated: "重述披露", assumption: "分析假设", unverified: "待核验" };
+const scenarioNames = { bear: "下行", base: "基准", bull: "上行" } as const;
+type Scenario = keyof typeof scenarioNames;
+type Slot = { form: OperatingDraft; json: string; mode: "form" | "json"; result: OperatingModelReport | null };
+
 export default function OperatingValuationPanel({ ticker, companyId, publication, onPublished }: {
   ticker: string;
   companyId: string;
@@ -120,22 +139,43 @@ export default function OperatingValuationPanel({ ticker, companyId, publication
   onPublished: (publication: OperatingPublication) => void;
 }) {
   const fileId = useId();
-  const [draft, setDraft] = useState("");
-  const [result, setResult] = useState<OperatingModelReport | null>(null);
+  const [scenario, setScenario] = useState<Scenario>("base");
+  const [slots, setSlots] = useState<Partial<Record<Scenario, Slot>>>({});
+  const [changes, setChanges] = useState<ReturnType<typeof operatingPriceBridge>>(null);
+  const [history, setHistory] = useState<OperatingPublication[]>([]);
+  const [loadedVersion, setLoadedVersion] = useState<OperatingPublication | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { message } = App.useApp();
   const endpoint = `/api/companies/${encodeURIComponent(companyId)}/operating-model`;
+  const slot = slots[scenario] ?? { form: { ticker: ticker.toUpperCase(), currency: publication?.currency ?? (/\.HK$/i.test(ticker) ? "HKD" : "CNY"), scale: "millions", forecastDrivers: [] },
+    json: "", mode: "form", result: null } satisfies Slot;
+  const result = slot.result;
+  const draft = slot.mode === "form" ? JSON.stringify(slot.form) : slot.json;
 
-  function edit(next: string) {
-    setDraft(next);
-    setResult(null);
+  function update(next: Partial<Slot>) {
+    setSlots((previous) => ({ ...previous, [scenario]: { ...slot, ...next } }));
     setError("");
+  }
+
+  function chooseMode(mode: Slot["mode"]) {
+    if (mode === "json") {
+      update({ mode, json: JSON.stringify(slot.form, null, 2) });
+      return;
+    }
+    let data: unknown;
+    try { data = JSON.parse(slot.json); } catch { setError("请先修正 JSON 格式"); return; }
+    const parsed = operatingModelInputSchema.safeParse(data);
+    if (!parsed.success || parsed.data.ticker !== ticker.toUpperCase()) {
+      setError("请先按当前标的校验导入底稿，或在 JSON 中补齐字段后再切换表单");
+      return;
+    }
+    update({ mode, form: asEditableOperatingDraft(parsed.data) });
   }
 
   function fillExample() {
     const source = { name: "虚拟示例", availableOn: "2025-12-31" };
-    const example = {
+    const example: OperatingDraft = {
       ticker: ticker.toUpperCase(), baseYear: 2025, informationCutoff: "2025-12-31", currency: "CNY", scale: "millions",
       openingSource: source, forecastSource: source,
       openingBalance: { periodEnd: "2025-12-31", operatingAssets: 1200, operatingLiabilities: 200,
@@ -147,11 +187,11 @@ export default function OperatingValuationPanel({ ticker, companyId, publication
       ],
       scenarios: { simulation: { samples: 10000, seed: 42, waccStd: 0.01, growthStd: 0.006, minimumSpread: 0.01 } },
     };
-    edit(JSON.stringify(example, null, 2));
+    update({ form: example, mode: "form", result: null });
   }
 
   async function calculate() {
-    setResult(null);
+    update({ result: null });
     setError("");
     let parsed: { ticker?: string } | null;
     try {
@@ -174,7 +214,7 @@ export default function OperatingValuationPanel({ ticker, companyId, publication
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "估值校验请求失败");
-      setResult(body);
+      update({ result: body });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "估值校验请求失败");
     } finally {
@@ -182,19 +222,20 @@ export default function OperatingValuationPanel({ ticker, companyId, publication
     }
   }
 
-  async function loadPublished() {
+  async function loadPublished(asOf?: string) {
     setLoading(true);
     try {
-      const response = await fetch(endpoint, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+      const url = asOf ? `${endpoint}?asOf=${encodeURIComponent(asOf)}` : endpoint;
+      const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10000) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
-      const editable = { ...body.input };
-      if (editable.forecastDrivers) delete editable.forecast;
-      if (editable.openingBalance) {
-        delete editable.openingNoa;
-        delete editable.netFinancialObligations;
+      update({ form: asEditableOperatingDraft(body.input), mode: "form", result: null });
+      setChanges(body.changes ?? null);
+      setLoadedVersion(body.publication);
+      if (!asOf) {
+        setHistory(body.history ?? []);
+        onPublished(body.publication);
       }
-      edit(JSON.stringify(editable, null, 2));
     } catch {
       setError("读取已发布底稿失败");
     } finally {
@@ -214,6 +255,9 @@ export default function OperatingValuationPanel({ ticker, companyId, publication
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "发布失败");
       onPublished(body.publication);
+      setChanges(body.changes ?? null);
+      setLoadedVersion(body.publication);
+      setHistory((previous) => [body.publication, ...previous.filter((item) => item.publishedAt !== body.publication.publishedAt)]);
       message.success("经营底稿已发布为主估值");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "发布底稿失败");
@@ -232,15 +276,35 @@ export default function OperatingValuationPanel({ ticker, companyId, publication
           { key: "cutoff", label: "资料截止", children: <span className="font-mono">{publication.informationCutoff}</span> },
           { key: "revision", label: "底稿版本", children: <span className="font-mono">{publication.revision.slice(0, 12)}</span> },
         ]} />}
+        {changes && <Descriptions size="small" bordered title={`版本变动（固定顺序替换，${loadedVersion?.currency ?? publication?.currency}/股）`}
+          column={{ xs: 1, sm: 2, xl: 3 }} items={[
+            { key: "start", label: "上一版", children: money.format(changes.start) },
+            ...changes.changes.map(({ label, change }) => ({ key: label, label, children: `${change > 0 ? "+" : ""}${money.format(change)}` })),
+            { key: "end", label: "当前版", children: money.format(changes.end) },
+          ]} />}
         {result && <ValuationResult result={result} />}
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented aria-label="估值情景" value={scenario} disabled={loading} onChange={(next) => { setScenario(next); setError(""); }}
+            options={Object.entries(scenarioNames).map(([value, label]) => ({ value: value as Scenario, label }))} />
+          {scenario !== "base" && slots.base && !slots[scenario] && <Button size="small" disabled={loading} onClick={() =>
+            update({ ...slots.base, result: null })
+          }>复制基准假设</Button>}
+          <span className="text-xs text-terminal-muted">情景草稿随当前页面保留</span>
+        </div>
+        {Object.values(slots).some((item) => item.result) && <Descriptions size="small" bordered column={{ xs: 1, sm: 3 }}
+          items={Object.entries(scenarioNames).map(([key, label]) => {
+            const run = slots[key as Scenario]?.result;
+            return { key, label, children: run ? `${money.format(run.prices.reoi)} ${run.input.currency}/股 · ${run.valuationDate}` : "待复算" };
+          })} />}
         <Collapse items={[{
           key: "input",
           label: "经营预测与假设",
           children: <Space orientation="vertical" className="w-full">
-            <Text type="secondary">可录入年度税后经营利润与期末净经营资产，或导入分部收入、利润率和资产周转率。金额与股数使用同一数量级，9.5% 填 0.095。</Text>
             <Space wrap>
+              <Segmented aria-label="录入方式" disabled={loading} value={slot.mode} onChange={chooseMode}
+                options={[{ label: "表单", value: "form" }, { label: "JSON", value: "json" }]} />
               <Button onClick={fillExample} disabled={loading}>填入虚拟示例</Button>
-              {publication && <Button onClick={loadPublished} disabled={loading}>加载已发布底稿</Button>}
+              {publication && <Button onClick={() => loadPublished()} disabled={loading}>加载已发布底稿</Button>}
               <label htmlFor={fileId}>导入校验文件</label>
               <input id={fileId} type="file" accept=".json,application/json" disabled={loading}
                 className="max-w-full text-sm"
@@ -253,23 +317,33 @@ export default function OperatingValuationPanel({ ticker, companyId, publication
                     return;
                   }
                   try {
-                    edit(await file.text());
+                    update({ json: await file.text(), mode: "json", result: null });
                   } catch {
                     setError("无法读取校验文件");
                   }
                 }}
               />
             </Space>
-            <Input.TextArea aria-label="经营价值校验 JSON" value={draft} disabled={loading} maxLength={maxInputLength}
+            {history.length > 1 && <Space wrap>
+              <span className="text-xs text-terminal-muted">按实际发布时间回看底稿</span>
+              <select aria-label="已发布版本" className="max-w-full rounded-md border border-terminal-line bg-terminal-canvas p-1 text-xs"
+                disabled={loading} value={loadedVersion?.publishedAt ?? ""} onChange={(event) => void loadPublished(event.target.value)}>
+                {history.map((item) => <option key={item.publishedAt} value={item.publishedAt}>
+                  {item.publishedAt.slice(0, 16).replace("T", " ")} UTC · {item.revision.slice(0, 8)} · {money.format(item.price)} {item.currency}/股
+                </option>)}
+              </select>
+            </Space>}
+            {slot.mode === "form" ? <OperatingModelEditor value={slot.form} disabled={loading}
+              onChange={(form) => update({ form, result: null })} /> : <Input.TextArea aria-label="经营价值校验 JSON" value={slot.json} disabled={loading} maxLength={maxInputLength}
               rows={9} className="font-mono" placeholder="填入示例查看字段，或导入已有校验文件"
-              onChange={(event) => edit(event.target.value)}
-            />
+              onChange={(event) => update({ json: event.target.value, result: null })}
+            />}
             <Button type="primary" onClick={calculate} loading={loading} disabled={!draft.trim()}>复算并校验</Button>
           </Space>,
         }]} />
         {error && <Alert type="error" title={error} showIcon />}
         {result?.reconciliation.passed && result.input.forecastSource.name !== "虚拟示例" && (
-          <Popconfirm title="发布为主估值？" description="发布后看板、报告和智能体将读取本版底稿。"
+          <Popconfirm title={`发布${scenarioNames[scenario]}情景为主估值？`} description="发布后看板、报告和智能体将读取本版底稿。"
             okText="发布" cancelText="取消" onConfirm={publish}>
             <Button type="primary" loading={loading}>发布为主估值</Button>
           </Popconfirm>

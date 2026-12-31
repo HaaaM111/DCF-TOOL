@@ -13,7 +13,7 @@ export function ValueDonut({ comp }: { comp: ValueComposition }) {
   const { mode } = useTheme();
   const palette = terminalPalette[mode];
   const items = [
-    { name: "终值（20年后永续派现）", value: comp.terminal, color: palette.link },
+    { name: "终值（20年后永续派现）", value: comp.terminal, color: palette.accent },
     { name: "显性期（前20年派现折现）", value: comp.explicit, color: palette.divider },
     { name: "留存现金累积（按2%复利）", value: comp.retainedCash, color: palette.warning },
     { name: "净现金 (+) / 净负债 (-)", value: comp.netCash, color: palette.positive },

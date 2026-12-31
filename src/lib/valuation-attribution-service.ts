@@ -3,7 +3,7 @@ import { resolvePriceHistory } from "./data-source";
 import { calcForwardDcf } from "./dcf";
 import { chinaMarketDate } from "./financial-data-quality";
 import { industryForIssuer } from "./industry-catalog";
-import { readIndustrySnapshot } from "./industry-library";
+import { readIndustrySnapshot, readPeerSnapshot } from "./industry-library";
 import { comparableFromSample, industryNameSchema } from "./industry-snapshot";
 import { getOperatingPublication, getOperatingRevision } from "./operating-model-store";
 import { calculateOperatingValuation } from "./operating-valuation";
@@ -56,10 +56,13 @@ function sensitivity(rate: number, growth: number, priceAt: (rate: number, growt
   });
 }
 
-async function peerContext(company: { ticker: string; name: string; industry: string }, quote: MarketClose | null) {
-  const industry = industryForIssuer(company);
-  if (!industry || !industryNameSchema.safeParse(industry).success || quote?.currency !== "CNY") return null;
-  const snapshot = await readIndustrySnapshot(industry, quote.date);
+async function peerContext(company: { id:string; ticker: string; name: string; industry: string }, quote: MarketClose | null) {
+  if (quote?.currency !== "CNY") return null;
+  const basket = await readPeerSnapshot(company.ticker,company.id);
+  const industry = basket?.industry ?? industryForIssuer(company);
+  if (!industry || !industryNameSchema.safeParse(industry).success) return null;
+  const snapshot = basket ?? await readIndustrySnapshot(industry, quote.date);
+  if (snapshot?.date !== quote.date) return null;
   const subject = snapshot?.samples.find((sample) => sample.ticker === company.ticker.toUpperCase());
   if (!subject || !snapshot) return null;
   const peers = snapshot.samples.filter((sample) => sample !== subject);
@@ -93,7 +96,7 @@ export async function loadAttributionEvidence(companyId: string): Promise<Valuat
     getOperatingPublication(companyId),
   ]);
   if (!company) return null;
-  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
+  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
   const native = listedCurrency(company.ticker);
   const close = await latestClose(company.ticker, native);
   let quote = close;

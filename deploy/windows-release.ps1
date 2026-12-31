@@ -43,7 +43,7 @@ try {
     }
 } finally { $zip.Dispose() }
 [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $release)
-foreach ($name in @('server.js', 'runtime\node.exe', 'release.json',
+foreach ($name in @('server.js', 'runtime\node.exe', 'release.json', 'prisma\investment.sql',
         'src\generated\prisma\query_engine-windows.dll.node')) {
     if (!(Test-Path -LiteralPath (Join-Path $release $name) -PathType Leaf)) { throw 'Incomplete release artifact' }
 }
@@ -74,6 +74,8 @@ $settings = @{
     HOSTNAME = '127.0.0.1'
     CORS_ORIGIN = $allowedOrigins -join ','
     RELEASE_COMMIT = $Commit
+    NEXT_BUILD_DIR = $metadata.buildDirectory
+    INVESTMENT_MONITOR_ENABLED = 'true'
 }
 foreach ($name in $settings.Keys) {
     $pattern = '(?m)^\s*' + [regex]::Escape($name) + '=.*$'
@@ -113,7 +115,7 @@ const { DatabaseSync, backup } = require('node:sqlite');
     try {
       if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw Error('Database integrity failed');
       const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name);
-      summary[name] = readCounts(db, ['Company', 'Assumption', 'ValuationReport'].filter(table => tables.includes(table)));
+      summary[name] = readCounts(db, ['Company', 'Assumption', 'ValuationReport', 'InvestmentEvent'].filter(table => tables.includes(table)));
       await backup(db, output);
     } finally {
       db.close();
@@ -136,6 +138,22 @@ const { DatabaseSync, backup } = require('node:sqlite');
   fs.writeFileSync(path.join(destination, 'backup-manifest.json'),
     JSON.stringify({ verifiedAt: new Date().toISOString(), files }, null, 2));
 })().catch(() => { console.error('DATABASE_BACKUP_FAILED'); process.exitCode = 1; });
+'@
+$migrate = @'
+const {DatabaseSync} = require('node:sqlite');
+const fs = require('node:fs');
+const [database, script] = process.argv.slice(2);
+if (!fs.statSync(database).size) throw Error('Missing production database');
+const db = new DatabaseSync(database);
+try {
+  db.exec('BEGIN IMMEDIATE');
+  db.exec(fs.readFileSync(script, 'utf8'));
+  const columns = db.prepare('PRAGMA table_info("InvestmentEvent")').all();
+  for (const [name,pk] of [['owner',1],['sequence',2],['payload',0],['createdAt',0]]) {
+    if (!columns.some(c => c.name === name && c.pk === pk && c.notnull)) throw Error('Unexpected ledger schema');
+  }
+  db.exec('COMMIT');
+} finally { db.close(); }
 '@
 $health = @'
 const fs = require('node:fs');
@@ -195,7 +213,11 @@ let checkedValuation = false;
       const privateQuotes = await fetch(quoteApi + '603786.SH', { signal: AbortSignal.timeout(5000) });
       const invalidQuotes = await fetch(quoteApi + '%21', { headers, signal: AbortSignal.timeout(5000) });
       if (privateQuotes.status !== 401 || invalidQuotes.status !== 422) throw Error('Market quotes access check failed');
-      const routes = ['/dashboard', '/agent', '/announcements', '/valuation/new', '/valuation/board', '/settings'];
+  const ledgerApi = baseUrl+'/api/investment';
+  const blocked = await fetch(ledgerApi, {signal:AbortSignal.timeout(5000)});
+  const ledger = await fetch(ledgerApi, {headers,signal:AbortSignal.timeout(15000)});
+  if (blocked.status !== 401 || !ledger.ok || !Array.isArray((await ledger.json()).events)) throw Error('Investment ledger failed');
+      const routes = ['/investment?view=cockpit', '/dashboard', '/agent', '/announcements', '/valuation/new', '/valuation/board', '/settings'];
       const company = companies[0];
       if (company) {
         const report = '/company/' + encodeURIComponent(company.ticker);
@@ -309,6 +331,9 @@ try {
             throw 'Database backup verification failed'
         }
     }
+    [IO.File]::WriteAllText((Join-Path $state 'ledger.cjs'), $migrate, [Text.UTF8Encoding]::new($false))
+    & $node (Join-Path $state 'ledger.cjs') (Join-Path $ProductionRoot 'prisma\user.db') (Join-Path $release 'prisma\investment.sql')
+    if ($LASTEXITCODE -ne 0) { throw 'Investment ledger migration failed' }
     $nssmSettings = @{
         Application = $node
         AppDirectory = $release

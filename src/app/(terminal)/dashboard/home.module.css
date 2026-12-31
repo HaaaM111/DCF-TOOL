@@ -17,7 +17,7 @@
 .brand { display: inline-flex; align-items: center; gap: 9px; font-size: 1.08rem; font-weight: 750; white-space: nowrap; }
 .brandMark, .rank { display: grid; place-items: center; border-radius: 50%; background: var(--terminal-accent); color: var(--on-accent); font-family: Georgia, serif; font-weight: 700; }
 .brandMark { inline-size: 30px; block-size: 30px; }
-.mainNav { display: flex; align-self: stretch; align-items: center; gap: clamp(16px, 2.25vw, 34px); color: var(--text-secondary); white-space: nowrap; }
+.mainNav { display: flex; min-width: 0; overflow-x: auto; align-self: stretch; align-items: center; gap: clamp(16px, 2.25vw, 34px); color: var(--text-secondary); white-space: nowrap; }
 .mainNav a { font-size: .88rem; }
 .mainNav a:hover, .mainNav a[aria-current="page"] { color: var(--text-primary); }
 .mainNav a[aria-current="page"] { font-weight: 750; }
@@ -80,8 +80,6 @@
 .moreList strong { font-weight: 600; font-size: .85rem; }
 .moreList small { display: block; margin-top: 4px; }
 .moreEmpty { color: var(--text-secondary); font-size: .82rem; padding: 16px; }
-.newsSources { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; color: var(--text-secondary); font-size: .73rem; margin-top: 12px; }
-.newsSources a:hover { color: var(--terminal-link); text-decoration: underline; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0; }
 @media (min-width: 960px) {
   .newsGrid:has(.article:nth-child(6)) { grid-template-areas: "second lead fifth" "third lead sixth" ". fourth ."; }

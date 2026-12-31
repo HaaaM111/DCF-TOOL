@@ -373,3 +373,13 @@ model AgentConversation {
 
   @@index([companyId, createdAt])
 }
+
+// Append-only paper ledger. Symbols survive removal from the company watchlist.
+model InvestmentEvent {
+  owner     String
+  sequence  Int
+  payload   String
+  createdAt DateTime @default(now())
+
+  @@id([owner, sequence])
+}

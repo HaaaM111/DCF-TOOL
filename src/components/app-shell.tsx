@@ -7,7 +7,7 @@ import { Drawer } from "antd";
 import {
   BulbFilled,
   BulbOutlined,
-  DashboardOutlined,
+  DashboardOutlined, FundOutlined,
   FileAddOutlined,
   FileSearchOutlined,
   HomeOutlined,
@@ -24,6 +24,7 @@ export const AppShellContext = createContext(false);
 const navigation = [
   { href: "/home", label: "首页", icon: HomeOutlined },
   { href: "/valuation/board", label: "估值看板", icon: DashboardOutlined },
+  { href: "/investment", label: "投资工作台", icon: FundOutlined },
   { href: "/valuation/new", label: "新增估值", icon: FileAddOutlined },
   { href: "/announcements", label: "公告中心", icon: FileSearchOutlined },
   { href: "/agent", label: "智能体", icon: RobotOutlined },

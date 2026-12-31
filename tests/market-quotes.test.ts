@@ -15,7 +15,7 @@ test("quote timestamps retain the provider's China time and reject unrelated or 
   assert.deepEqual([...quotes], [["603786.SH", {
     price: 34.99, date: "2026-11-27", timestamp: "2026-11-27T14:30:00+08:00", kind: "snapshot", source: "ifind",
   }]]);
-  assert.equal(marketQuoteCaption(quotes.get("603786.SH"), false), "2026-11-27 14:30:00 · iFinD");
+  assert.equal(marketQuoteCaption(quotes.get("603786.SH"), false), "2026-11-27 14:30:00");
   assert.equal(marketQuoteCaption(null, false), "档案价");
 });
 
