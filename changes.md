@@ -4,6 +4,17 @@
 
 ---
 
+## 2027-01-01 — 添加 MIT License 并标注版权归属 `18321771590`
+
+- **类型**：`chore`
+- **变更内容**：
+  - 在仓库根目录新增标准 `MIT License` 文件（`LICENSE`），标注版权归属 `Copyright (c) 2026-2027 18321771590`，便于 GitHub 自动识别并展示许可协议。
+  - 在 `package.json` 补充 `"license": "MIT"` 字段。
+- **涉及文件**：`LICENSE`、`package.json`、`changes.md`
+- **验证情况**：纯文档与元数据变更，已通过 `git diff` 核对文件格式及 `package.json` 合法性（`node -e "JSON.parse(...)"`）。
+
+---
+
 ## 2027-01-01 — 合并 PR #9 后补齐 CODEOWNERS、环境变量模板与事件接口守卫
 
 - **类型**：`chore` / `security` / `fix`
