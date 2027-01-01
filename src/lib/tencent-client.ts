@@ -1,3 +1,4 @@
+import {priceRange} from "./price-candles";
 import { z } from "zod";
 
 const tencentResponseSchema = z.object({
@@ -48,12 +49,13 @@ export async function fetchTencentPriceHistory(
 
     return (parsed.data.data[symbol]?.day ?? [])
       .map((row) => {
-        const [date, , close, , , volume] = row;
+        const [date, open, close, high, low, volume] = row;
         if (typeof date !== "string") return null;
         const numericClose = Number(close);
-        if (!Number.isFinite(numericClose)) return null;
+        if (!Number.isFinite(numericClose)||numericClose<=0) return null;
         return {
           date,
+          ...(priceRange(Number(open),Number(high),Number(low),numericClose)??{}),
           close: numericClose,
           volume: Number(volume) || 0,
         };

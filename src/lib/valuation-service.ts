@@ -13,8 +13,11 @@ export async function validateCompany(companyId:string){
     prisma.company.findUnique({ where: { id: companyId } }), prisma.assumption.findUnique({ where: { companyId } }),
     prisma.companySnapshot.findUnique({ where: { companyId } }), getOperatingPublication(companyId),
   ]);
-  const company=companySchema.parse(raw), assumptions=assumptionsSchema.safeParse(saved);
-  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
+  if (!raw) throw new Error("公司不存在");
+  // Peer analysis has its own statement/price sources. Incomplete legacy DCF fields
+  // must not prevent a company from getting a comparable group.
+  const company = raw, basics = companySchema.safeParse(raw), assumptions=assumptionsSchema.safeParse(saved);
+  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
   const { subject, peers, multiples, evidence: peerSelection } = await calculatePeerValuation({ ...company, id: companyId });
   const legacy=calcRelativeValuation(subject.marketCap,subject.e0,subject.revenue,subject.bookValue,peers);
   const published = primary.kind === "operating" ? primary.publication : null;
@@ -26,7 +29,7 @@ export async function validateCompany(companyId:string){
   const input = published ? await getOperatingRevision(companyId, published.revision) : null;
   const heatmap = input ? operatingSensitivity(input, false)
     .map(({ wacc, g, coherentPrice }) => ({ wacc, g, targetPrice: coherentPrice }))
-    : primary.kind === "legacy" && assumptions.success ? calcSensitivityHeatmap(assumptions.data, company) : [];
+    : primary.kind === "legacy" && assumptions.success && basics.success ? calcSensitivityHeatmap(assumptions.data, basics.data) : [];
   const validation={companyId,absoluteValue,...legacy,...percentiles,relativeValue:multiples.relativeValue,...check,
     aiAttribution:null as string|null,sensitivityHeatmap:heatmap,sensitivityRate:input ? "WACC" : "Ke",
     sensitivityCurrency:input?.currency ?? "CNY",primaryValuation:primary,multiples,hasHistory:history.length>0,peerSelection};

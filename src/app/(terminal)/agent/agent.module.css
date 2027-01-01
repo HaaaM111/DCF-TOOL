@@ -379,3 +379,6 @@
     animation: none;
   }
 }
+
+.workspace[data-embedded] {grid-template-columns:minmax(0,1fr);height:clamp(410px,calc(100dvh - 306px),900px);min-height:0;border:1px solid var(--line);border-radius:6px}
+.workspace[data-embedded] .topbar {flex-wrap:wrap;height:auto}

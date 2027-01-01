@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { calculateOperatingValuation, operatingValuationSchema, type OperatingValuationInput } from "./operating-valuation";
 import { median } from "./relative-multiples";
-import { centeredRateAxis } from "./sensitivity-grid";
 import { seededRandom, standardNormal, summarizePrices } from "./simulation-statistics";
+import { centeredRateAxis } from "./sensitivity-grid";
 
 const axis = z.array(z.number().min(-0.99).max(1)).min(1).max(15);
 const exposure = z.number().min(0).max(1e12);
@@ -14,6 +14,11 @@ const scenarioSchema = z.strictObject({
     waccStd: z.number().min(0).max(0.1).default(0.01),
     growthStd: z.number().min(0).max(0.1).default(0.006),
     minimumSpread: z.number().min(0.0001).max(0.5).default(0.01),
+    business: z.strictObject({
+      revenueStd: z.number().min(0).max(0.5),
+      marginStd: z.number().min(0).max(0.2),
+      turnoverStd: z.number().min(0).max(0.5),
+    }).optional(),
     project: z.strictObject({
       startYear: z.number().int(),
       minimum: exposure, mode: exposure, maximum: exposure, baseline: exposure,
@@ -41,6 +46,9 @@ const scenarioSchema = z.strictObject({
 
 export const operatingAnalysisSchema = operatingValuationSchema.safeExtend({ scenarios: scenarioSchema.optional() })
   .superRefine((input, ctx) => {
+    if (input.scenarios?.simulation?.business && input.scenarios.simulation.project) {
+      ctx.addIssue({ code: "custom", path: ["scenarios", "simulation"], message: "分部业务驱动与工作簿项目三角分布须择一" });
+    }
     const project = input.scenarios?.simulation?.project;
     if (project && (project.minimum > project.mode || project.mode > project.maximum
       || !input.forecast.some((row) => row.year === project.startYear))) {
@@ -87,9 +95,12 @@ function triangular(project: Project, u: number, branchDraw?: number) {
     : maximum - Math.sqrt(magnitude * width * (maximum - mode));
 }
 
-function simulate(input: OperatingAnalysisInput, config: Simulation, includeReference: boolean) {
+type ForecastShock = (shock: { revenue: number; margin: number; turnover: number }) => OperatingValuationInput["forecast"];
+
+function simulate(input: OperatingAnalysisInput, config: Simulation, businessForecast?: ForecastShock, includeReference = true) {
   const rates = seededRandom(config.seed);
   const revenue = seededRandom(config.seed ^ 0x9e3779b9);
+  const businessRandom = seededRandom(config.seed ^ 0x85ebca6b);
   const workbook: number[] = [], coherent: number[] = [];
   let capped = 0;
   for (let i = 0; i < config.samples; i++) {
@@ -106,10 +117,19 @@ function simulate(input: OperatingAnalysisInput, config: Simulation, includeRefe
       const deltaForReference = project ? triangular(project, u, branchDraw) - project.baseline : 0;
       workbook.push(workbookScenarioPrice(input, wacc, g, project?.startYear, deltaForReference * (project?.afterTaxMargin ?? 0)));
     }
-    const forecast = project ? input.forecast.map((row) => row.year < project.startYear ? row : ({
+    let forecast = project ? input.forecast.map((row) => row.year < project.startYear ? row : ({
       ...row, afterTaxOperatingIncome: row.afterTaxOperatingIncome + delta * project.afterTaxMargin,
       closingNoa: row.closingNoa + delta / project.assetTurnover,
     })) : input.forecast;
+    if (config.business && businessForecast) {
+      // One common demand factor raises or lowers revenue, margin and turnover together.
+      const factor = standardNormal(businessRandom);
+      forecast = businessForecast({
+        revenue: factor * config.business.revenueStd,
+        margin: factor * config.business.marginStd,
+        turnover: factor * config.business.turnoverStd,
+      });
+    }
     coherent.push(calculateOperatingValuation({ ...input, wacc, terminalGrowth: g, forecast }).prices.reoi);
   }
   return { workbook: summarizePrices(workbook), coherent: summarizePrices(coherent), capped,
@@ -127,7 +147,7 @@ export function operatingSensitivity(input: OperatingAnalysisInput, includeRefer
   }));
 }
 
-export function analyzeOperatingValuation(input: OperatingAnalysisInput, includeReference = true) {
+export function analyzeOperatingValuation(input: OperatingAnalysisInput, businessForecast?: ForecastShock, includeReference = true) {
   const base = calculateOperatingValuation(input);
   const config = input.scenarios;
   const heatmap = operatingSensitivity(input, includeReference);
@@ -154,7 +174,7 @@ export function analyzeOperatingValuation(input: OperatingAnalysisInput, include
   const peerPrices = peerValuation?.methods.flatMap(({ price }) => price === null ? [] : [price]) ?? [];
   const crossValidationRange = peerPrices.length
     ? { low: Math.min(base.prices.reoi, ...peerPrices), high: Math.max(base.prices.reoi, ...peerPrices) } : null;
-  return { ...base, heatmap, simulation: config?.simulation ? simulate(input, config.simulation, includeReference) : null, peerValuation, crossValidationRange };
+  return { ...base, heatmap, simulation: config?.simulation ? simulate(input, config.simulation, businessForecast, includeReference) : null, peerValuation, crossValidationRange };
 }
 
 export type OperatingAnalysis = ReturnType<typeof analyzeOperatingValuation>;

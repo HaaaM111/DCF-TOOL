@@ -1,4 +1,5 @@
 "use client";
+import {pageRead} from "@/lib/page-read";
 import { reviewAssumptions } from "@/lib/assumption-review";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -31,6 +32,7 @@ import CompanySensitivityPanel from "@/components/company-sensitivity-panel";
 import CompanyOperatingSimulation from "@/components/company-operating-simulation";
 import { ValueDonut, FcfBars, TrendChart, ConfidenceChart } from "@/components/charts";
 import { calcDcf } from "@/lib/dcf";
+import { reviewLegacyDcf } from "@/lib/legacy-dcf-review";
 import type { DcfOutput, MonteCarloResult } from "@/types/dcf";
 import type { PriceBar } from "@/lib/price-candles";
 import type { CompanySection } from "./sections";
@@ -71,9 +73,8 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/companies/" + encodeURIComponent(id));
-      if (!response.ok) throw new Error();
-      setCompany((await response.json()).company);
+      const json = await pageRead<{company:CompanyData}>("/api/companies/"+encodeURIComponent(id));
+      setCompany(json.company);
     } catch {
       setCompany(null);
     } finally {
@@ -176,7 +177,7 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
 
   // 用客户端引擎重算（用于三旋钮与敏感性交互）
   const output: DcfOutput | null = useMemo(() => {
-    if (!company?.assumption) return null;
+    if (!company?.assumption || company.primaryValuation.kind === "unavailable") return null;
     try {
       const a = company.assumption;
       return calcDcf(a, {
@@ -196,12 +197,12 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
     if (!sensitivity || company?.primaryValuation.kind !== "legacy" || !company.assumption) return null;
     const saved = company.assumption;
     const a = { ...saved, payoutRate2: knobPayout ?? saved.payoutRate2, exitPe: knobExitPe ?? saved.exitPe, perpetualG: knobG ?? saved.perpetualG };
-    try { return calcDcf(a, {
+    try { const reviewed = reviewLegacyDcf(a, {
       currentPrice: company.currentPrice,
       shares: company.shares,
       netCash: company.netCash,
       e0: company.e0,
-    }); } catch { return null; }
+    }); return "output" in reviewed ? reviewed.output : null; } catch { return null; }
   }, [company, sensitivity, knobPayout, knobExitPe, knobG]);
 
   // 公司画像（规则引擎）—— 必须在 early return 之前调用
@@ -242,7 +243,7 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
     return (
       <div>
         <div className="p-10 text-center">
-          <Empty description="暂时无法读取标的，请重试" />
+          <Empty description="暂时无法读取标的，请重试" /><Button className="mt-4" onClick={load}>重试</Button>
           <Button className="mt-4" onClick={() => router.push("/valuation/board")}>
             返回看板
           </Button>
@@ -288,7 +289,7 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
           <div className="research-metric min-w-0">
             <Statistic title="最新市价" value={marketQuotePrice(quote?.price ?? c.currentPrice, c.ticker)} />
             <div className="text-xs text-terminal-muted">{marketQuoteCaption(quote, quoteFailed)}</div>
-            <div className="text-xs text-terminal-muted">{quote ? "估算市值" : "档案市值"} {(quote ? quote.price * c.shares : c.marketCap).toFixed(1)} 亿 ｜ 总股本 {c.shares} 亿股</div>
+            <div className="text-xs text-terminal-muted">{quote ? "估算市值" : "估值时市值"} {(quote ? quote.price * c.shares : c.marketCap).toFixed(1)} 亿 ｜ 总股本 {c.shares} 亿股</div>
           </div>
 
           <div className="research-metric min-w-0">
@@ -327,7 +328,9 @@ export default function CompanyReport({ id, section }: { id: string; section: Co
           </div>
       </div>
 
-      {primary.kind !== "operating" && <Alert className="mb-4" type="warning" showIcon title={primary.reason} />}
+      {primary.kind !== "operating" && <Alert className="mb-4" type="warning" showIcon title={primary.reason}
+        action={primary.kind === "unavailable" ? <Button size="small"
+          onClick={() => router.push(`/company/${encodeURIComponent(c.ticker)}/models`)}>经营估值</Button> : undefined} />}
 
       <div className={g ? "grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : undefined}>
       {/* 股价 vs DCF 估值趋势图 */}

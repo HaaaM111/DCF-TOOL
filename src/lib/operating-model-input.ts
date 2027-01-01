@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { analyzeOperatingValuation, operatingAnalysisSchema } from "./operating-scenarios";
+import { calculateOperatingValuation } from "./operating-valuation";
 
 const signedAmount = z.number().min(-1e12).max(1e12);
 const asset = signedAmount.nonnegative();
@@ -105,6 +106,9 @@ const checkedInput = operatingAnalysisSchema.safeExtend({
       }
     });
   }
+  if (input.scenarios?.simulation?.business && !input.forecastDrivers) {
+    issue(["scenarios", "simulation", "business"], "业务波动模拟须提供分部经营驱动");
+  }
 }).transform((input) => {
   const opening = input.openingBalance ? reformBalance(input.openingBalance) : null;
   return {
@@ -143,7 +147,20 @@ export function operatingInputAudit(input: OperatingModelInput) {
 }
 
 export function analyzeOperatingModel(input: OperatingModelInput, includeReference = true) {
-  return { ...analyzeOperatingValuation(input, includeReference), input, inputAudit: operatingInputAudit(input) };
+  const result = analyzeOperatingValuation(input, (shock) => operatingBusinessForecast(input, shock), includeReference);
+  let impliedMarginShift: number | null = null;
+  if (result.marketComparable && input.quote && input.forecastDrivers) {
+    const revenue = input.forecastDrivers.map(({ segments }) => segments.reduce((sum, item) => sum + item.revenue, 0));
+    const forecast = input.forecast.map((row, index) => ({
+      ...row, afterTaxOperatingIncome: row.afterTaxOperatingIncome + revenue[index] * 0.01,
+    }));
+    const slope = (calculateOperatingValuation({ ...input, forecast }).prices.reoi - result.prices.reoi) / 0.01;
+    const shift = (input.quote.price - result.prices.reoi) / slope;
+    const feasible = Number.isFinite(shift) && input.forecastDrivers.every(({ segments }) =>
+      segments.every(({ afterTaxOperatingMargin }) => Math.abs(afterTaxOperatingMargin + shift) <= 1));
+    if (feasible) impliedMarginShift = shift;
+  }
+  return { ...result, input, inputAudit: operatingInputAudit(input), impliedMarginShift };
 }
 
 export type OperatingModelAnalysis = ReturnType<typeof analyzeOperatingModel>;
@@ -176,3 +193,48 @@ export function analyzeOperatingReport(input: OperatingModelInput) {
 }
 
 export type OperatingModelReport = ReturnType<typeof analyzeOperatingReport>;
+
+type BusinessShock = { revenue: number; margin: number; turnover: number };
+
+function operatingBusinessForecast(input: OperatingModelInput, shock: BusinessShock) {
+  if (!input.forecastDrivers) return input.forecast;
+  return buildForecast(input.forecastDrivers.map((row) => ({
+    ...row,
+    assetTurnover: row.assetTurnover * Math.exp(shock.turnover),
+    segments: row.segments.map((segment) => ({
+      ...segment,
+      revenue: segment.revenue * Math.exp(shock.revenue),
+      afterTaxOperatingMargin: segment.afterTaxOperatingMargin + shock.margin,
+    })),
+  })));
+}
+
+/** A fixed-order bridge exposes interaction effects through the chosen order. */
+export function operatingPriceBridge(previous: OperatingModelInput, current: OperatingModelInput) {
+  if (previous.ticker !== current.ticker || previous.currency !== current.currency || previous.scale !== current.scale
+    || previous.baseYear !== current.baseYear || previous.forecast.length !== current.forecast.length) return null;
+  const start = calculateOperatingValuation(previous).prices.reoi;
+  const steps = [
+    { label: "期初经营资产及再投资", apply: (input: OperatingModelInput) => ({
+      ...input, openingNoa: current.openingNoa,
+      forecast: input.forecast.map((row, i) => ({ ...row, closingNoa: current.forecast[i].closingNoa })),
+    }) },
+    { label: "税后经营利润", apply: (input: OperatingModelInput) => ({
+      ...input, forecast: input.forecast.map((row, i) => ({ ...row, afterTaxOperatingIncome: current.forecast[i].afterTaxOperatingIncome })),
+    }) },
+    { label: "WACC 与永续增长", apply: (input: OperatingModelInput) => ({ ...input, wacc: current.wacc, terminalGrowth: current.terminalGrowth }) },
+    { label: "净金融负债、少数股东权益与股数", apply: (input: OperatingModelInput) => ({
+      ...input, netFinancialObligations: current.netFinancialObligations, minorityInterest: current.minorityInterest, shares: current.shares,
+    }) },
+  ];
+  let last = start;
+  let counterfactual = previous;
+  const changes = steps.map(({ label, apply }) => {
+    counterfactual = apply(counterfactual);
+    const price = calculateOperatingValuation(counterfactual).prices.reoi;
+    const change = price - last;
+    last = price;
+    return { label, change };
+  });
+  return { start, end: last, changes };
+}

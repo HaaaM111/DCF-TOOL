@@ -63,7 +63,7 @@ const BATCH_SLEEP_MS = 300; // 请求间礼貌间隔
 const CANDIDATE_TTL_MS = 10 * 60 * 1000; // 候选缓存 10 分钟
 const CANDIDATE_MAX_COMPANIES = 200; // 防内存泄漏上限
 
-/** 候选缓存：companyId -> { candidates, at }（单实例内存；重启/多实例失效） */
+/** 候选缓存：companyId + 天数 + 上海日期 -> { candidates, at }（单实例内存；重启/多实例失效） */
 const candidateCache = new Map<
   string,
   { candidates: AnnouncementCandidate[]; at: number }
@@ -74,7 +74,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 function fmtDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return new Date(d.getTime()+8*3600_000).toISOString().slice(0, 10);
 }
 
 /** 解析 ticker → secCode/market；失败抛 SyncServiceError */
@@ -159,7 +159,8 @@ export async function fetchCompanyAnnouncements(
   days = DEFAULT_DAYS,
 ): Promise<FetchResult> {
   const clampedDays = Math.min(90, Math.max(1, days || DEFAULT_DAYS));
-  const cached = cacheGet(companyId);
+  const key = companyId + ':' + clampedDays + ':' + fmtDate(new Date());
+  const cached = cacheGet(key);
   if (cached) {
     return { fetched: cached.length, candidates: cached, cached: true };
   }
@@ -167,12 +168,14 @@ export async function fetchCompanyAnnouncements(
   const { secCode, market, from, to } = await resolveCompany(companyId, clampedDays);
   const orgId = await fetchOrgId(secCode);
   if (!orgId) {
-    throw new SyncServiceError(`巨潮未找到 ${secCode} 的 orgId`, 404, "ORGID_NOT_FOUND");
+    throw new SyncServiceError(`未找到 ${secCode} 的公告档案`, 404, "ORGID_NOT_FOUND");
   }
 
   const fetched = await fetchAnnouncements(secCode, orgId, market, fmtDate(from), fmtDate(to));
-  const candidates = fetched.map(toCandidate);
-  cachePut(companyId, candidates);
+  const unique = new Map(fetched.filter(a => a.secCode === secCode)
+     .map(a => [a.announcementId, toCandidate(a)]));
+   const candidates = [...unique.values()].sort((a,b) => b.publishAt.getTime() - a.publishAt.getTime());
+  cachePut(key, candidates);
   return { fetched: candidates.length, candidates, cached: false };
 }
 
@@ -191,19 +194,13 @@ export async function storeCompanyAnnouncements(
   }
 
   // 候选来源：缓存优先；缺失时拉取匹配
-  let candidates = cacheGet(companyId);
-  if (!candidates) {
-    const { secCode, market, from, to } = await resolveCompany(companyId, DEFAULT_DAYS);
-    const orgId = await fetchOrgId(secCode);
-    if (!orgId) {
-      throw new SyncServiceError(`巨潮未找到 ${secCode} 的 orgId`, 404, "ORGID_NOT_FOUND");
-    }
-    const fetched = await fetchAnnouncements(secCode, orgId, market, fmtDate(from), fmtDate(to));
-    candidates = fetched.map(toCandidate);
-    cachePut(companyId, candidates);
-  }
-
-  const targets = candidates.filter((c) => codeSet.has(c.code));
+  const keys = [...candidateCache.keys()].filter(k => k.startsWith(companyId + ":"));
+   const byCode = new Map(keys.flatMap(k => cacheGet(k) ?? []).map(a => [a.code,a]));
+   if ([...codeSet].some(code => !byCode.has(code))) {
+     const fresh = await fetchCompanyAnnouncements(companyId, 90);
+     for (const row of fresh.candidates) byCode.set(row.code,row);
+   }
+   const targets = [...byCode.values()].filter((c) => codeSet.has(c.code));
   const skipped = Math.max(0, codeSet.size - targets.length); // 请求了但候选里没有的
 
   // 去重：候选里已入库的也跳过

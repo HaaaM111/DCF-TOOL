@@ -1,4 +1,4 @@
-import { writeAppSetting } from "@/lib/app-setting-write";
+import {financialLookup} from "./financial-lookup";
 import { reviewAssumptions } from "@/lib/assumption-review";
 import { readMetrics } from "@/lib/financial-metrics";
 import "server-only";
@@ -11,10 +11,11 @@ import { companyAccessWhere, getAuthenticatedUserId } from "@/lib/auth";
 import { assumptionsSchema,companySchema } from "@/lib/validation";
 import { chatCompletion,createLlmModel,resolveLlmConfig,SERVICE_UNAVAILABLE } from "@/lib/ai-client";
 import { readLlmDbSettings } from "@/lib/llm-settings";
+import { writeAppSetting } from "@/lib/app-setting-write";
 import { analystSchema,chatSchema } from "./schemas";
 import { createValuationTools } from "./tools";
 import { ANALYST_PROMPT,EXECUTOR_PROMPT } from "./roles";
-import { groundedText } from "./grounding";
+import { groundedText, type ToolEvidence } from "./grounding";
 import { calculatePeerValuation } from "@/lib/peer-valuation-service";
 import { getOperatingPublication, getOperatingRevision } from "@/lib/operating-model-store";
 import { selectPrimaryValuation } from "@/lib/primary-valuation";
@@ -33,27 +34,39 @@ export async function handleAgentChat(req:NextRequest){
   const ca=companySchema.safeParse(company),aa=assumptionsSchema.safeParse(assumption);
   if(!ca.success)return jsonError("已保存公司档案无效",422);
   const assumptions = aa.success ? aa.data : null;
-  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice }, publication);
+  const primary = selectPrimaryValuation({ ...company, targetPrice: snapshot?.targetPrice, terminalProfitY20: snapshot?.terminalProfitY20 }, publication);
   const operatingInput = primary.kind === "operating" ? await getOperatingRevision(companyId, primary.publication.revision) : null;
   let cfg;try{cfg=resolveLlmConfig(await readLlmDbSettings(getAuthenticatedUserId(req)));}catch{return jsonError("LLM配置地址不受信任",422);}
-  if(!cfg)return jsonError(SERVICE_UNAVAILABLE,503,"LLM_UNAVAILABLE");
+  const direct=financialLookup(messages.filter(m=>m.role==="user").at(-1)?.content??"",ca.data);
+  if(!cfg&&!direct)return jsonError(SERVICE_UNAVAILABLE,503,"LLM_UNAVAILABLE");
   const metrics=await readMetrics(companyId);
   const announcements=await prisma.announcement.findMany({where:{companyId},orderBy:{publishAt:"desc"},take:5,select:{title:true,publishAt:true,rawText:true}});
-  const signal=AbortSignal.any([req.signal,AbortSignal.timeout(90000)]);
+  const signal=AbortSignal.any([req.signal,AbortSignal.timeout(30000)]);
   const configured=Number(process.env.AGENT_MAX_STEPS)||5;
   const maxSteps=Math.min(10,Math.max(1,parsed.data.maxSteps??configured));
-  const runId=randomUUID(),evidence:unknown[]=[],trace:{name:string;result:unknown}[]=[];
+  const runId=randomUUID(),evidence:ToolEvidence[]=[],trace:{name:string;result:unknown;id?:string}[]=[];
   const stream=createUIMessageStream({onError:()=>SERVICE_UNAVAILABLE,execute:async({writer})=>{
     const status=(label:string)=>writer.write({type:"data-status",data:{label,runId},transient:true});
-    const observe=(name:string,result:unknown)=>{evidence.push(result);trace.push({name,result});};
+    const observe=(name:string,result:unknown)=>{
+      const id = `E${evidence.length + 1}`;
+      const entry = { id, name, result };
+      evidence.push(entry);
+      trace.push(entry);
+      return id;
+    };
     let reply="",completed=false;
     try{
       let peerRun: ReturnType<typeof calculatePeerValuation> | undefined;
+      if(direct){
+        const id=randomUUID();observe("get_financial_context",ca.data);
+        writer.write({type:"text-start",id});writer.write({type:"text-delta",id,delta:direct});writer.write({type:"text-end",id});reply=direct;completed=true;return;
+      }
+      if(!cfg)throw Error(SERVICE_UNAVAILABLE);
       const tools=createValuationTools({companyId,assumptions,primary,operatingInput,company:{...ca.data,ebit:metrics?.ebit??undefined,ebitda:metrics?.ebitda??undefined},
         peerValuation:()=>peerRun??=calculatePeerValuation(company),cfg,signal,announcements},observe,status);
       status("假设分析师：读取已发布估值与假设…");
       const context={company:ca.data,primary,legacyAssumptionReview:assumptions && primary.kind==="legacy"?reviewAssumptions(assumptions,ca.data):null,announcements};
-      observe("get_financial_context",context);
+      const contextId = observe("get_financial_context",context);
       let handoff=analystSchema.parse({role:"assumption_analyst",reviews:[{field:"ke",assessment:"证据不足",reason:"缺少可核验资本市场参数，仅审视现有用户假设"}],limitations:["当前假设尚未独立校准"]});
       try{
         const analysis=await chatCompletion({config:cfg,signal,messages:[{role:"system",content:ANALYST_PROMPT},{role:"user",content:JSON.stringify(context)}],maxTokens:900});
@@ -62,7 +75,7 @@ export async function handleAgentChat(req:NextRequest){
       }catch{signal.throwIfAborted();status("假设分析暂不可用，保留已保存假设并标注证据不足");}
       trace.push({name:"analyst_handoff",result:handoff});
       status("估值执行者：接收结构化假设审视结果…");
-      const result=streamText({model:createLlmModel(cfg),system:EXECUTOR_PROMPT+"\n【结构化交接】"+JSON.stringify(handoff),messages:[{role:"user",content:"【已验证工具观察】"+JSON.stringify(context)},...messages],tools,
+      const result=streamText({model:createLlmModel(cfg),system:EXECUTOR_PROMPT+"\n【结构化交接】"+JSON.stringify(handoff),messages:[{role:"user",content:"【工具观察】"+JSON.stringify({ ...context, evidenceId: contextId })},...messages],tools,
         stopWhen:stepCountIs(maxSteps),prepareStep:({stepNumber})=>stepNumber===0?{toolChoice:"required" as const}:{},maxRetries:0,maxOutputTokens:1800,abortSignal:signal});
       const textId=randomUUID();writer.write({type:"text-start",id:textId});
       let pending="";

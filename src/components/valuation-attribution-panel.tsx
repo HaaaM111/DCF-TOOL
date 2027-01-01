@@ -13,7 +13,6 @@ const serviceUnavailable = "分析服务暂时不可用，请稍后重试";
 
 type EvidenceResponse = { evidence: ValuationAttributionEvidence; configured: boolean };
 const perShare = (price: number, currency: string) => `${price.toFixed(2)} ${currency}/股`;
-const quoteSources = { eastmoney: "东方财富", ifind: "同花顺 iFinD", published: "底稿保存的同日报价" };
 const scenarioLabel = (kind: AttributionModel["kind"], driver: "rate" | "growth", shift: number) =>
   `${driver === "growth" ? "永续增长率" : kind === "operating" ? "WACC" : "Ke"} ${shift > 0 ? "上调" : "下调"} ${Math.abs(shift * 100)} 个百分点`;
 
@@ -33,7 +32,7 @@ function MarketComparison({ evidence }: { evidence: ValuationAttributionEvidence
         {difference !== null && ` · 每股差额 ${difference > 0 ? "+" : ""}${perShare(difference, quote.currency)}`}
         {differencePct !== null && `（${differencePct > 0 ? "+" : ""}${percent(differencePct)}）`}
       </div>}
-      {quote && <div>{quoteLabel} {quote.date} · {quoteSources[quote.source]}{!direction && ` · ${perShare(quote.price, quote.currency)}`}
+      {quote && <div>{quoteLabel} {quote.date}{!direction && ` · ${perShare(quote.price, quote.currency)}`}
         {valuationDate && ` · ${primary.kind === "legacy" ? "模型计算日" : "估值基准日"} ${valuationDate}`}</div>}
       {comparison.reason && <div>{comparison.reason}</div>}
       {model && quote && scenarios.length > 0 && <div>

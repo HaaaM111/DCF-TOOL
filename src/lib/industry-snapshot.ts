@@ -2,7 +2,7 @@ import { z } from "zod";
 import { compareMultiples, type Comparable } from "./relative-multiples";
 import { isFinancialIndustry } from "./industry-catalog";
 
-export const industryNameSchema = z.string().trim().min(1).max(50).regex(/^[\p{L}\p{N}._&-]+$/u);
+export const industryNameSchema = z.string().trim().min(1).max(50).regex(/^[\p{L}\p{N}._&、（）()+ -]+$/u);
 const memberSchema = z.object({
   ticker: z.string().regex(/^\d{6}\.(SH|SZ)$/), name: z.string().min(1).max(80), reason: z.string().min(1).max(120),
 });

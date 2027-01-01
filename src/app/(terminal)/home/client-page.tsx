@@ -1,13 +1,9 @@
 "use client";
+import { pageRead } from "@/lib/page-read";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Dropdown, Empty, Select, Spin, Tooltip } from "antd";
-import {
-  ArrowRightOutlined,
-  DownOutlined,
-  ExportOutlined,
-  ReloadOutlined,
-} from "@ant-design/icons";
+import { ArrowRightOutlined, DownOutlined, ExportOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
 import AppHeader from "@/components/app-header";
 import { ClickPowerUp } from "@/components/evil-buttons/click-powerup";
@@ -33,14 +29,10 @@ const isFiniteNumber = (value: number | null | undefined): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
 const fmtPct = (value: number | null | undefined) =>
-  isFiniteNumber(value)
-    ? `${value >= 0 ? "+" : ""}${value.toFixed(1)}%`
-    : "-";
+  isFiniteNumber(value) ? `${value >= 0 ? "+" : ""}${value.toFixed(1)}%` : "-";
 
 const fmtPrice = (value: number | null | undefined) =>
-  isFiniteNumber(value)
-    ? `${value < 0 ? "-" : ""}¥${Math.abs(value).toFixed(2)}`
-    : "—";
+  isFiniteNumber(value) ? `${value < 0 ? "-" : ""}¥${Math.abs(value).toFixed(2)}` : "—";
 
 function shortDate(value: string | null) {
   if (!value) return "暂无记录";
@@ -64,6 +56,7 @@ export default function HomePage() {
   const [news, setNews] = useState<NewsItem[]>([]);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState("");
+  const [stale, setStale] = useState(false);
   const companyRequest = useRef(0);
   const newsRequest = useRef(0);
 
@@ -72,16 +65,13 @@ export default function HomePage() {
     setCompaniesLoading(true);
     setCompaniesError("");
     try {
-      const res = await fetch("/api/companies", { cache: "no-store" });
-      if (!res.ok) throw new Error("标的列表暂不可用");
-      const json = (await res.json()) as { companies?: HomeCompany[] };
+      const json = await pageRead<{ companies: HomeCompany[] }>("/api/companies");
+      if (!Array.isArray(json.companies)) throw new Error("标的列表暂不可用");
       if (requestId !== companyRequest.current) return;
       const list = json.companies ?? [];
       setCompanies(list);
       setSelectedId((current) =>
-        current && list.some((company) => company.id === current)
-          ? current
-          : list[0]?.id ?? "",
+        current && list.some((company) => company.id === current) ? current : (list[0]?.id ?? ""),
       );
     } catch (error) {
       if (requestId !== companyRequest.current) return;
@@ -96,14 +86,11 @@ export default function HomePage() {
     setNewsLoading(true);
     setNewsError("");
     try {
-      const res = await fetch("/api/news", { cache: "no-store" });
-      if (!res.ok) throw new Error("实时资讯暂时不可用，请稍后重试");
-      const json = (await res.json()) as {
-        news?: NewsItem[];
-        fetchedAt?: string;
-      };
+      const json = await pageRead<{ news: NewsItem[]; stale: boolean }>("/api/news", undefined, 10000);
       if (requestId !== newsRequest.current) return;
-      setNews(json.news ?? []);
+      if (!json.news?.length) throw new Error("快讯暂不可用，请稍后重试");
+      setNews(json.news);
+      setStale(json.stale);
     } catch (error) {
       if (requestId !== newsRequest.current) return;
       setNewsError(error instanceof Error ? error.message : "实时资讯暂时不可用");
@@ -115,7 +102,11 @@ export default function HomePage() {
   useEffect(() => {
     loadCompanies();
     loadNews();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadNews();
+    }, 60000);
     return () => {
+      window.clearInterval(timer);
       companyRequest.current += 1;
       newsRequest.current += 1;
     };
@@ -134,8 +125,7 @@ export default function HomePage() {
       }, null),
     [companies],
   );
-  const activeQuadrantView =
-    QUADRANT_VIEWS.find((item) => item.key === quadrantView) ?? QUADRANT_VIEWS[0];
+  const activeQuadrantView = QUADRANT_VIEWS.find((item) => item.key === quadrantView) ?? QUADRANT_VIEWS[0];
   const headlineNews = news.slice(0, 6);
   const moreNews = news.slice(6, 13);
   const headlineColumns = [
@@ -145,10 +135,7 @@ export default function HomePage() {
   ].map((indices) =>
     indices
       .map((index) => ({ item: headlineNews[index], rank: index + 1 }))
-      .filter(
-        (entry): entry is { item: NewsItem; rank: number } =>
-          Boolean(entry.item),
-      ),
+      .filter((entry): entry is { item: NewsItem; rank: number } => Boolean(entry.item)),
   );
 
   return (
@@ -165,7 +152,11 @@ export default function HomePage() {
           type="error"
           showIcon
           message={companiesError}
-          action={<Button size="small" onClick={loadCompanies}>重试</Button>}
+          action={
+            <Button size="small" onClick={loadCompanies}>
+              重试
+            </Button>
+          }
           className="home-alert"
         />
       )}
@@ -179,16 +170,30 @@ export default function HomePage() {
                 type="text"
                 aria-label="刷新资讯"
                 icon={<ReloadOutlined spin={newsLoading} />}
+                disabled={newsLoading}
                 onClick={loadNews}
                 className="news-showcase-refresh"
               />
             </Tooltip>
           </div>
+          {stale && !newsError && <small role="status">当前显示上次成功获取的快讯</small>}
           {newsError && (
-            <Alert type="warning" showIcon message={newsError} className="news-alert" />
+            <Alert
+              type="warning"
+              showIcon
+              message={news.length ? newsError + "，保留上次内容" : newsError}
+              action={
+                <Button onClick={loadNews} size="small">
+                  重试
+                </Button>
+              }
+              className="news-alert"
+            />
           )}
           {newsLoading && !headlineNews.length ? (
-            <div className="chart-empty"><Spin /></div>
+            <div className="chart-empty">
+              <Spin />
+            </div>
           ) : headlineNews.length ? (
             <div className="news-masonry">
               {headlineColumns.map((column, columnIndex) => (
@@ -202,7 +207,6 @@ export default function HomePage() {
                               {rank}
                             </span>
                             <div>
-                              <p>{item.source}</p>
                               <small>{newsTime(item.publishedAt)}</small>
                             </div>
                           </div>
@@ -213,11 +217,7 @@ export default function HomePage() {
                           )}
                         </div>
                         <p
-                          className={
-                            rank === 1
-                              ? "news-card-body news-card-body-featured"
-                              : "news-card-body"
-                          }
+                          className={rank === 1 ? "news-card-body news-card-body-featured" : "news-card-body"}
                         >
                           {item.title}
                           {rank === 1 && item.summary ? (
@@ -242,12 +242,7 @@ export default function HomePage() {
                         {content}
                       </a>
                     ) : (
-                      <article
-                        key={item.id}
-                        className="news-card"
-                        data-rank={rank}
-                        style={{ order: rank }}
-                      >
+                      <article key={item.id} className="news-card" data-rank={rank} style={{ order: rank }}>
                         {content}
                       </article>
                     );
@@ -281,22 +276,20 @@ export default function HomePage() {
                     <span className="news-index">{index + 7}</span>
                     <div>
                       <strong>{item.title}</strong>
-                      <small>{item.source} · {newsTime(item.publishedAt)}</small>
+                      <small>
+                        {newsTime(item.publishedAt)}
+                      </small>
                     </div>
                   </>
                 );
                 return item.url ? (
-                  <a
-                    key={item.id}
-                    href={item.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="news-item"
-                  >
+                  <a key={item.id} href={item.url} target="_blank" rel="noreferrer" className="news-item">
                     {content}
                   </a>
                 ) : (
-                  <div key={item.id} className="news-item">{content}</div>
+                  <div key={item.id} className="news-item">
+                    {content}
+                  </div>
                 );
               })}
             </div>
@@ -394,8 +387,12 @@ export default function HomePage() {
               )}
             </div>
             <div className="quadrant-chart-wrap">
-              {companiesLoading ? (
-                <div className="chart-empty"><Spin /></div>
+              {companiesLoading && !companies.length ? (
+                <div className="chart-empty">
+                  <Spin />
+                </div>
+              ) : companiesError && !companies.length ? (
+                <div className="chart-empty">标的列表未加载</div>
               ) : companies.length ? (
                 <WatchlistQuadrant
                   companies={companies}
@@ -405,7 +402,7 @@ export default function HomePage() {
                 />
               ) : (
                 <Empty description="暂无估值标的">
-                  <Button type="primary" onClick={() => router.push("/model/edit")}>
+                  <Button type="primary" onClick={() => router.push("/valuation/new")}>
                     新增估值标的
                   </Button>
                 </Empty>
@@ -422,16 +419,23 @@ export default function HomePage() {
               <ClickPowerUp
                 className="home-powerup"
                 accentColor="var(--brand)"
-                onClick={() => router.push("/announcements")}
+                onClick={() => router.push("/investment?view=cockpit" + (selectedCompany ? "&ticker="+encodeURIComponent(selectedCompany.ticker) : ""))}
+              >
+                投资工作台
+              </ClickPowerUp>
+              <ClickPowerUp
+                className="home-powerup"
+                accentColor="var(--brand)"
+                onClick={() => router.push("/investment?view=announcements" + (selectedCompany ? "&ticker="+encodeURIComponent(selectedCompany.ticker) : ""))}
               >
                 公告中心
               </ClickPowerUp>
               <ClickPowerUp
                 className="home-powerup"
                 accentColor="var(--brand)"
-                onClick={() => router.push("/agent")}
+                onClick={() => router.push("/investment?view=agent" + (selectedCompany ? "&ticker="+encodeURIComponent(selectedCompany.ticker) : ""))}
               >
-                智能体对话
+                个股问答
               </ClickPowerUp>
             </nav>
           </section>

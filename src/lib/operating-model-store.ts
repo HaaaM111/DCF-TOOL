@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { prisma } from "./prisma";
 import { calculateOperatingValuation } from "./operating-valuation";
-import { operatingModelInputSchema, type OperatingModelInput } from "./operating-model-input";
+import { operatingModelInputSchema, operatingPriceBridge, type OperatingModelInput } from "./operating-model-input";
 import { operatingPublicationSchema, type OperatingPublication } from "./primary-valuation";
 import { writeAppSetting } from "./app-setting-write";
 
@@ -35,6 +35,14 @@ export async function getOperatingHistory(companyId: string) {
   return history.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 
+export async function getOperatingVersionChanges(companyId: string, input: OperatingModelInput, active: OperatingPublication,
+  history?: OperatingPublication[]) {
+  const previous = (history ?? await getOperatingHistory(companyId)).find((item) => item.publishedAt < active.publishedAt);
+  if (!previous) return null;
+  const previousInput = await getOperatingRevision(companyId, previous.revision);
+  return previousInput ? operatingPriceBridge(previousInput, input) : null;
+}
+
 export async function publishOperatingModel(companyId: string, input: OperatingModelInput, expectedRevision: string | null) {
   const result = calculateOperatingValuation(input);
   const serialized = JSON.stringify(input);
@@ -42,6 +50,8 @@ export async function publishOperatingModel(companyId: string, input: OperatingM
   const revision = createHash("sha256").update(inputVersion).update("\0").update(serialized).digest("hex");
   const scale = { ones: 1, millions: 1e6, hundredMillions: 1e8 }[input.scale];
   if (!result.reconciliation.passed) return { error: "reconciliation" } as const;
+  if (result.terminal.fcff <= 0) return { error: "nonpositive_terminal_cash_flow" } as const;
+  if (result.bridge.equityValue <= 0 || result.prices.reoi <= 0) return { error: "nonpositive_equity_value" } as const;
 
   return prisma.$transaction(async (tx) => {
     const company = await tx.company.findUnique({ where: { id: companyId }, select: { ticker: true } });

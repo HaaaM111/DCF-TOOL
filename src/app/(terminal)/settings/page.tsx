@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { App, Button, Card, Descriptions, Input, Segmented, Space, Switch, Tabs, Tag } from "antd";
 import { useTheme, useWorkspace } from "@/app/providers";
@@ -24,7 +24,6 @@ type Check = {
   valuationError: boolean;
 };
 
-const providerName = (name: string) => name === "ifind" ? "同花顺 iFinD" : name === "eastmoney" ? "东方财富" : "—";
 const percent = (value: number) => `${(value * 100).toFixed(2)}%`;
 
 function Setting({ title, description, children }: { title: string; description: string; children: ReactNode }) {
@@ -39,8 +38,8 @@ function CheckResults({ check }: { check: Check }) {
   const calculation = valuation?.result;
   return <Space direction="vertical" size="middle" className="mt-4 w-full">
     <Descriptions title={`${check.ticker} · 数据核对`} size="small" bordered column={1} items={[
-      { key: "quote", label: "行情", children: quote ? `${providerName(quote.source)} · ${quote.date} · ${quote.kind === "daily-close" ? "日线收盘价" : "报价快照"} ${quote.price}（交易币种）` : <Tag color="orange">未取得可核验行情</Tag> },
-      { key: "finance", label: "财报", children: finance ? `${providerName(finance.source)} · 年报期末 ${finance.periodEnd}${finance.cashSource && finance.cashSource !== finance.source ? ` · 货币资金取自同报告期${providerName(finance.cashSource)}` : ""}` : <Tag color="orange">未取得真实年报</Tag> },
+      { key: "quote", label: "行情", children: quote ? `${quote.date} · ${quote.kind === "daily-close" ? "日线收盘价" : "报价快照"} ${quote.price}（交易币种）` : <Tag color="orange">未取得可核验行情</Tag> },
+      { key: "finance", label: "财报", children: finance ? `年报期末 ${finance.periodEnd}` : <Tag color="orange">未取得真实年报</Tag> },
       { key: "fields", label: "缺失或异常字段", children: !finance ? "—" : finance.missingFields.length ? finance.missingFields.map((field) => financialFieldLabels[field]).join("、") : "关键字段已返回" },
       { key: "cashFlow", label: "经营现金流与资本开支", children: finance?.cashFlowVerified ? "已取得同一报告期的现金流量表字段" : "未取得成对的可用数据" },
     ]} />
@@ -60,20 +59,12 @@ export default function SettingsPage() {
   const { mode, setTheme } = useTheme();
   const { preferences, savePreferences } = useWorkspace();
   const { message } = App.useApp();
-  const [providers, setProviders] = useState<Providers>();
   const [ticker, setTicker] = useState("603786.SH");
   const [check, setCheck] = useState<Check>();
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/settings/data-check", { signal: controller.signal, cache: "no-store" })
-      .then((response) => response.ok ? response.json() : null)
-      .then((value) => { if (value?.providers) setProviders(value.providers); })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
+
 
   async function runCheck() {
     setChecking(true);
@@ -112,11 +103,6 @@ export default function SettingsPage() {
         <Button className="mt-3" onClick={() => { savePreferences(workspaceDefaults); setTheme("light"); }}>恢复显示默认值</Button>
       </Card> },
       { key: "data", label: "数据与估值诊断", children: <Card size="small" title="核对真实数据与已发布底稿">
-        <p className="mb-2 text-xs text-terminal-muted">财报优先查 iFinD，行情优先查东方财富。配置状态不代表数据可用，运行诊断查看实际结果。</p>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Tag color={providers?.ifind ? "green" : undefined}>iFinD：{providers ? providers.ifind ? "已配置" : "未配置" : "读取中"}</Tag>
-          <Tag color={providers?.eastmoney ? "green" : undefined}>东方财富：{providers ? providers.eastmoney ? "已启用" : "已关闭" : "读取中"}</Tag>
-        </div>
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!checking) void runCheck(); }}>
           <Input aria-label="诊断标的代码" className="max-w-56" value={ticker} maxLength={20} disabled={checking} onChange={(e) => setTicker(e.target.value)} />
           <Button type="primary" htmlType="submit" loading={checking} disabled={!ticker.trim()}>运行诊断</Button>

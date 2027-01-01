@@ -30,10 +30,18 @@ export function aggregatePriceBars(prices: PriceBar[], period: PricePeriod) {
     const first = group[0], last = group[group.length - 1];
     const ranges = group.map((row) => priceRange(row.open ?? NaN, row.high ?? NaN, row.low ?? NaN, row.close));
     const range = ranges.every((row) => row !== null);
-    return {
-      firstDate: first.date, date: last.date, close: last.close,
+    const volume = group.every(b=>b.volume!=null&&Number.isFinite(b.volume)&&b.volume>=0)
+       ? group.reduce((sum,b)=>sum+b.volume!,0) : null;
+     return {
+       ...(volume===null?{}:{volume}),
+       firstDate: first.date, date: last.date, close: last.close,
       candle: range ? [ranges[0]!.open, last.close, Math.min(...ranges.map((row) => row!.low)),
         Math.max(...ranges.map((row) => row!.high))] : null,
     };
   });
 }
+
+ export function movingAverage(closes:number[],size:number){
+   if(!Number.isInteger(size)||size<1)throw RangeError("Invalid period");
+   return closes.map((_,i)=>i+1<size?null:closes.slice(i-size+1,i+1).reduce((a,b)=>a+b,0)/size)
+ }

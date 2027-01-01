@@ -1,0 +1,169 @@
+.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(440px, 100%);
+  max-width: 100%;
+  max-height: 100dvh;
+  height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.drawer::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+.drawer > div {
+  border: 0;
+  border-radius: 0;
+  padding: 22px;
+}
+.balance > div + div {
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
+}
+.summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.summary.summary > div strong {
+  font-size: clamp(18px, 1.65vw, 25px);
+  overflow-wrap: anywhere;
+}
+.chart {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  background: var(--terminal-stripe);
+  border-radius: 6px;
+}
+.chart > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 38px minmax(0, 1fr) minmax(88px, auto);
+  font-size: 13px;
+  gap: 10px;
+}
+.chart > div > div {
+  background: var(--border);
+  height: 10px;
+  position: relative;
+  border-radius: 2px;
+}
+.chart i {
+  display: block;
+  background: var(--terminal-link);
+  height: 100%;
+  border-radius: 2px;
+}
+.chart > div:first-child i {
+  background: var(--text-muted);
+}
+.chart > div:last-of-type i {
+  opacity: 0.65;
+}
+.chart em {
+  width: 2px;
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  background: var(--text-primary);
+}
+.chart b {
+  text-align: right;
+}
+.verdict {
+  line-height: 1.75;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+button.task.task,
+.symbols button {
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 8px;
+  line-height: 1.7;
+  background: var(--terminal-stripe);
+  white-space: normal;
+}
+.symbols {
+  display: grid;
+  gap: 4px;
+  max-height: 280px;
+  overflow: auto;
+}
+.symbols button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+}
+.symbols button[aria-pressed="true"] {
+  background: var(--terminal-stripe);
+  color: var(--terminal-link);
+  font-weight: 600;
+}
+@media (max-width: 900px) {
+  .balance > div + div {
+    padding: 0;
+    border: 0;
+  }
+}
+@media (max-width: 600px) {
+  .summary {
+    grid-template-columns: 1fr 1fr;
+  }
+  .summary > div:last-child {
+    grid-column: 1/-1;
+  }
+  .chart {
+    padding: 10px;
+  }
+  .chart > div {
+    grid-template-columns: 30px minmax(0, 1fr) 74px;
+    gap: 6px;
+  }
+  .chart b {
+    font-size: 12px;
+  }
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+}
+.slider input[type="range"] {
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  accent-color: var(--terminal-link);
+  cursor: pointer;
+}
+.slider b {
+  min-width: 40px;
+  text-align: right;
+}
+.slider button {
+  min-height: 28px;
+  padding: 3px 7px;
+}
+@media (max-width: 580px) {
+  .slider {
+    gap: 5px;
+  }
+  .summary.summary > div strong {
+    font-size: 16px;
+  }
+  .balance.balance > div {
+    border: 0;
+    padding-left: 0;
+  }
+}

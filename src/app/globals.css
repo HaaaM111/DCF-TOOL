@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -11,7 +10,7 @@
   --paper: #ece7e1;
   --ink: #1d1d1b;
   --body: #37332e;
-  --muted: #6b655e;
+  --muted: #595651;
   --quiet: #8d857b;
   --line: #cdc6be;
   --line-strong: #b6aea3;
@@ -90,7 +89,7 @@ body {
   padding: 0;
   background: var(--canvas);
   color: var(--ink);
-  font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", "SimSun", "Source Han Serif SC", serif;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   font-size: 14px;
   letter-spacing: -0.005em;
   transition: background-color 0.35s ease, color 0.35s ease;
@@ -597,12 +596,12 @@ select {
 }
 
 .font-mono-num {
-  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Courier New", monospace !important;
+  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI","PingFang SC", monospace !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 .ant-table .font-mono-num {
-  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Courier New", monospace !important;
+  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI","PingFang SC", monospace !important;
 }
 
 .txt-pos {
@@ -1172,7 +1171,7 @@ select {
 .news-index {
   padding-top: 1px;
   color: var(--muted);
-  font-family: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.2;
@@ -1673,7 +1672,7 @@ select {
   border-radius: 999px;
   background: var(--ink);
   color: var(--paper);
-  font-family: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   font-size: 20px;
   font-weight: 600;
   line-height: 1;
@@ -1736,84 +1735,13 @@ select {
   background: transparent;
   box-shadow: none;
 }
-.home-news-more .panel-heading {
-  margin-bottom: 22px;
-}
-.home-news-more .news-list {
-  border-top: 0;
-}
-.home-news-more .news-item {
-  position: relative;
-  z-index: 1;
-  min-height: 110px;
-  margin-top: -24px;
-  padding: 12px 14px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--paper);
-  box-shadow: 0 0 16px 0 rgba(0, 0, 0, 0.1);
-  transform-origin: top center;
-}
-.home-news-more .news-item:first-child {
-  margin-top: 0;
-}
-.dark .home-news-more .news-item {
-  border: 1px solid var(--line);
-}
-.home-shell .home-news-more a.news-item {
-  transition:
-    translate 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    scale 180ms ease,
-    background-color 220ms ease,
-    border-color 200ms ease,
-    box-shadow 260ms ease;
-}
-.home-shell .home-news-more a.news-item:hover,
-.home-shell .home-news-more a.news-item:focus-visible {
-  z-index: 10;
-  translate: 0 -20px;
-  border-color: var(--line-strong);
-  background: var(--panel-top);
-  box-shadow:
-    0 20px 38px rgba(18, 18, 15, 0.16),
-    0 0 16px rgba(0, 0, 0, 0.08);
-}
-
-@media (min-width: 981px) {
-  .home-news-more {
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-  }
-  .home-news-more .news-list {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .home-news-more .news-item {
-    flex: 1 1 0;
-    min-height: 0;
-  }
-  .home-news-more a.news-item small {
-    opacity: 0;
-    transform: translateY(3px);
-    transition:
-      opacity 180ms ease,
-      transform 180ms ease;
-  }
-  .home-news-more a.news-item:last-child small,
-  .home-news-more a.news-item:hover small,
-  .home-news-more a.news-item:focus-visible small {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (max-width: 980px) {
-  .home-news-more .news-item {
-    margin-top: -14px;
-  }
-}
+.home-news-more .panel-heading {margin-bottom:12px}
+.home-shell .home-news-more .news-list {display:grid;gap:0;border:1px solid var(--line);border-radius:6px;background:var(--paper);overflow:hidden}
+.home-shell .home-news-more .news-item {display:grid;grid-template-columns:24px minmax(0,1fr);gap:6px;padding:12px;align-items:start;margin:0;min-height:0;line-height:1.55;border-bottom:1px solid var(--line)}
+.home-shell .home-news-more .news-item:last-child {border-bottom:none}
+.home-shell .home-news-more .news-item strong {display:block;font-size:14px;font-weight:500;white-space:normal;overflow-wrap:anywhere;-webkit-line-clamp:unset}
+.home-shell .home-news-more .news-item small {display:block;opacity:1;font-size:12px;margin-top:3px}
+.home-shell .home-news-more a.news-item:hover,.home-shell .home-news-more a.news-item:focus-visible {background:var(--terminal-hover)}
 .home-market {
   display: grid;
   grid-area: market;
@@ -2852,13 +2780,13 @@ body {
    等宽字体（金融数字对齐）
    ============================================================ */
 .font-mono-num {
-  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Courier New", monospace !important;
+  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI","PingFang SC", monospace !important;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 /* 确保表格内数字等宽字体不被 antd 覆盖 */
 .ant-table .font-mono-num {
-  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Courier New", monospace !important;
+  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI","PingFang SC", monospace !important;
 }
 
 /* ============================================================
@@ -3082,7 +3010,7 @@ html,
 body {
   background: var(--canvas);
   color: var(--ink);
-  font-family: Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", "SimSun", "Source Han Serif SC", serif;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   font-size: 14px;
   letter-spacing: -0.005em;
   transition: background-color 0.35s ease, color 0.35s ease;
@@ -3092,7 +3020,7 @@ body {
 .ant-statistic-content,
 .ant-table-cell[style*="text-align: right"],
 .ant-input-number-input {
-  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Courier New", monospace !important;
+  font-family: "JetBrains Mono", "SF Mono", "Cascadia Code", Consolas, "Microsoft YaHei UI","PingFang SC", monospace !important;
   font-variant-numeric: tabular-nums;
 }
 
@@ -3206,18 +3134,17 @@ body {
 .valuation-dashboard .market-strip {
   border-bottom: 0;
 }
-.valuation-dashboard .terminal-page > .grid {
+.valuation-dashboard .terminal-page > .board-layout {
   grid-template-columns: minmax(0, 1fr);
 }
-.valuation-dashboard .terminal-page > .grid > *,
-.valuation-dashboard .terminal-page > .grid > .grid > .ant-card {
+.valuation-dashboard .terminal-page > .board-layout > *,
+.valuation-dashboard .terminal-page > .board-layout > .grid > .ant-card {
   min-width: 0;
   overflow: hidden;
 }
 .valuation-dashboard aside {
   width: 100%;
-  max-width: 264px;
-  justify-self: end;
+  max-width: none;
 }
 .valuation-dashboard aside > .ant-card {
   position: relative;
@@ -3226,7 +3153,7 @@ body {
   transform: none;
 }
 @media (min-width: 1280px) {
-  .valuation-dashboard .terminal-page > .grid {
+  .valuation-dashboard .terminal-page > .board-layout {
     grid-template-columns: minmax(0, 1fr) 264px;
   }
 }
@@ -3374,4 +3301,165 @@ button:not(:disabled):focus-visible,
     scale: none;
     filter: none;
   }
+}
+
+/* The same rail is mounted for every protected module, including both home URLs. */
+.terminal-shell {
+  --rail: 224px;
+  --bar: 56px;
+  padding-inline-start: var(--rail);
+}
+.terminal-shell[data-compact="true"] { --rail: 64px; }
+.terminal-shell-header {
+  height: var(--bar);
+  min-height: var(--bar);
+  margin-inline-start: calc(-1 * var(--rail));
+  padding-inline: 16px 22px;
+  z-index: 80;
+}
+.terminal-shell .terminal-shell-title {
+  display: block;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+.terminal-shell .terminal-nav {
+  position: fixed;
+  inset: var(--bar) auto 0 0;
+  width: var(--rail);
+  z-index: 75;
+  align-content: start;
+  overflow: auto;
+  padding: 16px 10px;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+.terminal-shell .terminal-nav-item {
+  min-height: 42px;
+  font-size: 14px;
+  border-radius: 0 5px 5px 0;
+  white-space: nowrap;
+}
+.terminal-nav-item .anticon { font-size: 17px; }
+.terminal-shell[data-compact="true"] .terminal-nav-label { display: none; }
+.terminal-shell[data-compact="true"] .terminal-nav-item { justify-content:center; padding:0; }
+.terminal-nav-item:focus-visible, .terminal-retry:focus-visible {outline:2px solid var(--brand); outline-offset: -2px}
+.terminal-retry { padding: 6px 12px; background: var(--paper); color: var(--ink); border:1px solid var(--line); border-radius:5px; }
+.terminal-shell .home-shell {margin:0 auto; padding: 12px clamp(18px, 2.4vw, 40px) 28px; min-height: 0;}
+.terminal-shell .home-shell .page-heading {margin:0 0 10px;}
+.terminal-shell .home-status {flex-wrap:wrap;gap:8px}
+.terminal-shell .news-showcase {padding-top:6px}
+.terminal-shell .news-showcase-head {margin-bottom:28px}
+.terminal-shell .news-showcase-head h2 {font-size:clamp(26px,2.6vw,40px)}
+.terminal-shell .home-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.terminal-shell .home-shortcuts .home-powerup {padding-inline:4px}
+.terminal-shell .home-main-layout {min-width:0}
+.terminal-shell .home-market,.terminal-shell .home-news,.terminal-shell .home-main-layout>* {min-width:0}
+.terminal-shell .home-shell .news-card {padding:16px; border-radius:6px;box-shadow:none;border:1px solid var(--line)}
+.terminal-shell .home-shell .news-masonry {gap:16px}
+.terminal-shell .home-shell .news-column {gap:16px}
+.terminal-shell .home-shell .news-card-head {gap:6px}
+@media(max-width:1279px){
+  .terminal-shell { --rail: 184px; }
+  .terminal-shell .home-main-layout {grid-template-columns:minmax(0,1fr); grid-template-areas:"news" "market" "more"}
+}
+@media(max-width:960px){
+  .terminal-shell,.terminal-shell[data-compact="true"]{ --rail: 0px; }
+  .terminal-shell .terminal-collapse {display:none}
+  .terminal-shell .terminal-nav {
+    position:sticky;
+    inset: var(--bar) auto auto;
+    width:100%;
+    grid-auto-flow:column;
+    grid-auto-columns:minmax(0,1fr);
+    padding:0;
+    border-right:none;
+    border-bottom:1px solid var(--line);
+    gap:0;
+    overflow:visible;
+  }
+  .terminal-shell .terminal-nav-item {
+    justify-content:center;
+    flex-direction:column;
+    min-width:0;
+    padding:6px 0;
+    border-left:none;
+    border-bottom:2px solid transparent;
+    border-radius:0;
+    gap:4px;
+    font-size:11px;
+    line-height:1.3;
+  }
+  .terminal-shell .terminal-nav-item.active {border-bottom-color:var(--brand)}
+  .terminal-shell[data-compact="true"] .terminal-nav-label {display:block}
+  .terminal-shell .terminal-shell-header {padding-inline:12px}
+  .terminal-shell .terminal-shell-controls {gap:6px}
+  .terminal-shell .home-shell {padding:10px 12px 24px}
+  .terminal-shell .home-shortcuts {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:560px){
+  .terminal-shell .terminal-nav-label {font-size:10px}
+  .terminal-shell .terminal-nav-item .anticon {font-size:16px}
+  .terminal-shell .terminal-nav-item .terminal-nav-label {font-size:0}
+  .terminal-shell .terminal-nav-item .terminal-nav-label::after {content:attr(data-short); font-size:11px}
+  .terminal-shell .terminal-shell-title {font-size:12px;padding-left:8px}
+  .terminal-shell .terminal-shell-leading {gap:8px}
+  .terminal-shell .home-status {font-size:11px}
+}
+@media(max-width:355px){.terminal-shell .terminal-shell-title{display:none}}
+
+.valuation-dashboard .terminal-page {grid-template-columns:minmax(0,1fr)}
+.valuation-dashboard .market-strip {grid-template-columns:repeat(3,minmax(0,1fr))}
+.valuation-dashboard .snapshot-grid dd {overflow-wrap:anywhere;white-space:normal}
+.valuation-dashboard .market-strip .ant-statistic-title,.valuation-dashboard .ant-table-cell {font-size:13px}
+@media(min-width:760px) and (max-width:1279px){.valuation-dashboard .board-layout aside {grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.valuation-dashboard [aria-label="估值诊断筛选"]{grid-template-columns:1fr}}
+@media(max-width:759px){.valuation-dashboard .terminal-watchlist .ant-card-head-wrapper{flex-wrap:wrap;gap:6px;padding-block:8px}.valuation-dashboard .market-strip .ant-statistic{padding:6px}.valuation-dashboard .market-strip .ant-statistic-title{font-size:12px}}
+
+.valuation-dashboard .ant-table-placeholder td {height:auto!important;padding:18px!important}
+.valuation-dashboard .ant-table-cell, .valuation-dashboard .snapshot-grid, .valuation-dashboard [aria-label="估值诊断筛选"] button {line-height:1.6;font-size:13px}
+
+@media(max-width:759px) {
+  .terminal-watchlist .ant-table-header,
+  .terminal-watchlist .ant-table-body colgroup,
+  .terminal-watchlist .ant-table-body .ant-table-measure-row {display:none}
+  .terminal-watchlist .ant-table-body :is(table,tbody) {display:block;width:100%!important;min-width:0!important}
+  .terminal-watchlist .ant-table-body tr.ant-table-row {
+    display:grid;grid-template-columns:36px repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line-strong);
+  }
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td {
+    display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+    min-width:0;width:auto!important;position:static!important;padding:7px 6px!important;text-align:left!important;
+    white-space:normal;overflow-wrap:anywhere;
+  }
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td::after{display:none!important}
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:nth-child(3){align-items:flex-end}
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:nth-child(4){grid-column:1/3;padding-left:12px!important}
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:nth-child(5){align-items:flex-end}
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:nth-child(4)::before {content:"主估值"}
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:nth-child(5)::before {content:"隐含终局现金流"}
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:is(:nth-child(4),:nth-child(5))::before {
+    display:block;position:static;font:12px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;color:var(--muted);
+    background:transparent;height:auto;width:auto;transform:none;
+  }
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:nth-child(6){grid-column:1/3;padding-left:12px!important}
+  .terminal-watchlist .ant-table-body tr.ant-table-row > td:last-child {align-items:flex-end;overflow:visible}
+  .terminal-watchlist .ant-table-row .table-row-actions {display:flex;flex-wrap:nowrap;justify-content:end;gap:0}
+  .terminal-watchlist .ant-table-row .table-row-actions .ant-btn {font-size:12px;padding-inline:3px}
+  .terminal-watchlist .ant-table-expanded-row,.terminal-watchlist .ant-table-expanded-row>td {display:block;width:100%;max-width:100%}
+  .terminal-watchlist .ant-table-expanded-row-fixed {width:100%!important;margin:0!important;padding:4px!important}
+}
+.valuation-dashboard .review-flag{
+ display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+ padding:2px 8px;border:1px solid color-mix(in srgb,var(--brick) 34%,var(--line));border-radius:5px;
+ color:color-mix(in srgb,var(--brick) 60%,var(--ink));background:color-mix(in srgb,var(--brick) 7%,var(--paper));
+ line-height:1.5;font:500 12px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;cursor:help;
+ transition:background-color .16s,border-color .16s;
+}
+.review-flag i{width:6px;height:6px;border-radius:50%;background:var(--brick)}
+.valuation-dashboard :is(tr:hover .review-flag,.review-flag:hover,.review-flag:focus-visible,.review-flag[aria-expanded=true]){
+ background:color-mix(in srgb,var(--brick) 14%,var(--paper));border-color:var(--brick)
+}
+.valuation-dashboard .review-flag:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ .valuation-dashboard :is(tr:hover .review-flag,.review-flag:focus-visible,.review-flag:hover) i{animation:review-mark .86s ease-out 1}
+ @keyframes review-mark{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--brick) 44%,transparent)}100%{box-shadow:0 0 0 5px transparent}}
 }

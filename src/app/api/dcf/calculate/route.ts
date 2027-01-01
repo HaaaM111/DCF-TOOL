@@ -2,10 +2,10 @@ import { NextRequest } from "next/server";
 import { guardRequest, jsonError, jsonOk } from "@/lib/api";
 import { assumptionsSchema, companySchema } from "@/lib/validation";
 import {
-  calcDcf,
   classifyQuadrant,
   diagnoseNarrative,
 } from "@/lib/dcf";
+import { reviewLegacyDcf } from "@/lib/legacy-dcf-review";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,12 +40,15 @@ export async function POST(req: NextRequest) {
   const a = aParsed.data;
   const c = cParsed.data;
 
-  const output = calcDcf(a, {
+  // 调用纯函数计算引擎
+  const result = reviewLegacyDcf(a, {
     currentPrice: c.currentPrice,
     shares: c.shares,
     netCash: c.netCash,
     e0: c.e0,
   });
+  if ("issue" in result) return jsonError(result.issue, 422, "DCF_MODEL_NOT_APPLICABLE");
+  const { output } = result;
 
   const quadrant = classifyQuadrant(output.reverse, a);
   const diagnosis = diagnoseNarrative(output.reverse, output.gordon, {

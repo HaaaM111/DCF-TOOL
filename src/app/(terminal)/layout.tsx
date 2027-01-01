@@ -5,6 +5,7 @@ import AppShell from "@/components/app-shell";
 
 export default async function TerminalLayout({ children }: { children: React.ReactNode }) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!(await getSessionUserFromToken(token))) redirect("/sign-in");
-  return <AppShell>{children}</AppShell>;
+  const user = await getSessionUserFromToken(token);
+  if (!user) redirect("/sign-in");
+  return <AppShell admin={user.role === "admin"}>{children}</AppShell>;
 }

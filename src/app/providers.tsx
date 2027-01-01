@@ -88,7 +88,7 @@ function buildTheme(mode: ThemeMode) {
       colorTextSecondary: palette.textSecondary,
       colorFillSecondary: palette.fill,
       borderRadius: 4,
-      fontFamily: 'Georgia, "Times New Roman", "Songti SC", "Noto Serif SC", "SimSun", "Source Han Serif SC", serif',
+      fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif',
     },
     components: {
       Card: {
