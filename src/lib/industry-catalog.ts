@@ -8,11 +8,15 @@ const referenceGroups: ReferenceGroup[] = [
   { name: "汽车电子", members: [
     ["603786.SH", "科博达"], ["002920.SZ", "德赛西威"], ["002906.SZ", "华阳集团"], ["600699.SH", "均胜电子"],
   ] },
+  { name: "汽车动力传动", members: [
+    ["603166.SH", "福达股份"], ["002283.SZ", "天润工业"], ["002472.SZ", "双环传动"],
+    ["300258.SZ", "精锻科技"], ["600148.SH", "长春一东"], ["603758.SH", "秦安股份"],
+  ] },
   { name: "商用客车", members: [
     ["600066.SH", "宇通客车"], ["600686.SH", "金龙汽车"], ["000957.SZ", "中通客车"], ["000868.SZ", "安凯客车"],
   ] },
   { name: "综合乘用车", members: [
-    ["600104.SH", "上汽集团"], ["000625.SZ", "长安汽车"], ["601238.SH", "广汽集团"], ["601633.SH", "长城汽车"],
+    ["002594.SZ", "比亚迪"], ["600104.SH", "上汽集团"], ["000625.SZ", "长安汽车"], ["601238.SH", "广汽集团"], ["601633.SH", "长城汽车"],
   ] },
   { name: "汽车玻璃", members: [["600660.SH", "福耀玻璃"]] },
   { name: "白酒", members: [
@@ -33,7 +37,7 @@ const referenceGroups: ReferenceGroup[] = [
 
 const assigned = new Map(referenceGroups.flatMap(({ name, members }) =>
   members.map(([ticker, memberName]) => [ticker, { ticker, name: memberName, industry: name }] as const)));
-const broadIndustry = new Set(["汽车整车", "汽车零部件", "家电", "金融", "汽车", "制造业"]);
+const broadIndustry = new Set(["汽车整车", "汽车零部件", "家电", "金融", "汽车", "制造业", "医药", "半导体", "化工", "电子", "科技", "电力", "有色金属", "其他"]);
 export const isFinancialIndustry = (industry: string) => /银行|保险|证券|金融/.test(industry);
 
 export function industryForIssuer(issuer: Issuer) {

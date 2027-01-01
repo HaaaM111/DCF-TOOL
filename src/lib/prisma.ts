@@ -29,8 +29,18 @@ const globalForPrisma = globalThis as unknown as {
   sqliteConfigured?: boolean;
 };
 
-const userDbUrl = resolveSqliteUrl(process.env.DATABASE_URL);
+// Multiple Next.js entrypoints (routes, server rendering, instrumentation) can load
+// this module independently. Share one SQLite connection per user database per process.
+export function userDatabaseUrl(raw: string | undefined) {
+  const url = resolveSqliteUrl(raw);
+  if (!url?.startsWith("file:")) return url;
+  const [file, query] = url.split("?");
+  const params = new URLSearchParams(query);
+  params.set("connection_limit", "1");
+  return file + "?" + params.toString();
+}
 
+const userDbUrl=userDatabaseUrl(process.env.DATABASE_URL);
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
@@ -47,7 +57,10 @@ export const prismaBase =
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 
-// SQLite 并发性能与锁等待调优（仅针对可写用户库；构建阶段跳过以免提前打开连接）
+globalForPrisma.prisma = prisma;
+globalForPrisma.prismaBase = prismaBase;
+
+// Configure WAL and lock timeout once for the shared user connection.
 if (
   !globalForPrisma.sqliteConfigured &&
   userDbUrl?.startsWith("file:") &&
@@ -63,9 +76,4 @@ if (
       // 只读或测试环境下忽略 PRAGMA 失败，交由默认连接配置处理
     }
   })();
-}
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-  globalForPrisma.prismaBase = prismaBase;
 }

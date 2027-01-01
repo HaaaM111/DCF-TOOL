@@ -4,6 +4,15 @@
 
 ---
 
+## 2027-01-01 — 上海投资工作台与主分支安全更新合并
+
+- **类型**　`feat` / `fix` / `security` / `perf`
+- **变更内容**　整合投资驾驶舱、模拟组合与研究复盘、细分行业质量分、季度及百分比报表、行情评论核对、公告自动加载和日周月 K 线。统一导航，避免选股后出现两条行情。保留主分支的密钥加密、账号隔离、CSRF 防护、价格快照保护与图表按需加载，投资相关 AI 接口按当前用户取配置。合并共享 SQLite 连接和 WAL 设置。发布包包含投资账本初始化脚本，运行前校验备份能力。
+- **核心文件**　`src/app/(terminal)/investment/*`、`src/app/(terminal)/announcements/panel.tsx`、`src/app/(terminal)/company/[ticker]/comparables-section.tsx`、`src/app/api/investment/*`、`src/lib/{investment*,industry-quality,financial-periods,market-community,public-viewpoints,prisma,market-news-service}.ts`、`src/lib/agent/route-handler.ts`、`src/components/{charts,app-shell}.tsx`、`prisma/{schema.prisma,investment.sql}`、`deploy/windows-release.ps1`、`scripts/package-windows-release.mjs`、`docs/investment-workflow.md`、`tests/*.test.ts`。
+- **验证**　直接调用项目 Node 依赖执行两份 Prisma Client 生成、`tsc --noEmit`、`eslint src --ignore-pattern "src/generated/**"`、`node --conditions=react-server --import tsx --test tests/*.test.ts`（203 项通过）及 `next build --webpack`。Next.js 仍提示 middleware 迁移到 proxy。
+
+---
+
 ## 2026-12-28 — 全项目安全加固、数据库/性能调优与工程清理（P0–P3）
 
 - **类型**：`security` / `fix` / `perf` / `refactor` / `chore`

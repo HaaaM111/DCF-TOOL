@@ -1,4 +1,5 @@
 "use client";
+import {pageRead} from "@/lib/page-read";
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -27,6 +28,12 @@ import { marketQuoteCaption, marketQuotePrice } from "@/lib/market-quote";
 import { useWorkspace } from "@/app/providers";
 import type { ColumnType } from "antd/es/table";
 import type { PrimaryValuation } from "@/lib/primary-valuation";
+
+function ReviewFlag({reason}:{reason:string}){
+  return <Tooltip title={reason} trigger={["hover","focus","click"]}>
+    <button type="button" className="review-flag" aria-label={"待核验 · "+reason}><i aria-hidden="true"/>待核验</button>
+  </Tooltip>;
+}
 
 /** 标的类型（与 API 返回一致） */
 interface Company {
@@ -57,7 +64,7 @@ interface Company {
   lastEvalDate: string | null;
 }
 
-/** 基准库档案行类型（只读对照） */
+/** 历史估值参考行类型（只读对照） */
 interface BaselineCompany {
   id: string;
   name: string;
@@ -98,6 +105,7 @@ export default function DashboardPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [baselineCompanies, setBaselineCompanies] = useState<BaselineCompany[]>([]);
   const [baselineLoading, setBaselineLoading] = useState(true);
+  const [readError,setReadError]=useState("");
   const [loading, setLoading] = useState(true);
   const [quadrantFilter, setQuadrantFilter] = useState<string>("");
   const [keyword, setKeyword] = useState("");
@@ -109,15 +117,16 @@ export default function DashboardPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/companies", { cache: "no-store" });
-      const json = await res.json();
-      setCompanies(json.companies ?? []);
-    } catch {
-      message.error("加载标的列表失败");
+      const json = await pageRead<{companies:Company[]}>("/api/companies");
+      if(!Array.isArray(json.companies))throw new Error("标的列表暂不可用");
+      setCompanies(json.companies);
+      setReadError("");
+    } catch(e) {
+      setReadError(e instanceof Error ? e.message : "加载标的列表失败");
     } finally {
       setLoading(false);
     }
-  }, [message]);
+  }, []);
 
   useEffect(() => {
     loadData();
@@ -128,8 +137,7 @@ export default function DashboardPage() {
     (async () => {
       setBaselineLoading(true);
       try {
-        const res = await fetch("/api/baseline", { cache: "no-store" });
-        const json = await res.json();
+        const json=await pageRead<{companies:BaselineCompany[]}>("/api/baseline");
         setBaselineCompanies(json.companies ?? []);
       } catch {
         setBaselineCompanies([]);
@@ -157,7 +165,8 @@ export default function DashboardPage() {
   const operatingCount = companies.filter((c) => c.primaryValuation.kind === "operating").length;
   const missingCount = companies.filter((c) => c.primaryValuation.kind === "unavailable").length;
 
-  const quadrantCounts = QUADRANTS.map((q) => ({
+  const quadrantCounts = QUADRANTS.map((q,i) => ({
+    label:["预期较低，估值有余地","市场预期较高","期末市盈率偏高","盈利预期未兑现"][i],
     ...q,
     count: companies.filter((c) => c.quadrant === q.key).length,
   }));
@@ -211,10 +220,7 @@ export default function DashboardPage() {
       width: 120,
       render: (_, r) => (
         <div>
-          <button type="button" onClick={() => setSelectedId(r.id)} aria-pressed={selected?.id === r.id}
-            className="block w-full truncate text-left font-medium text-terminal-ink hover:text-terminal-link focus-visible:outline focus-visible:outline-terminal-accent" title={r.name}>
-            {r.name}
-          </button>
+          <Link href={"/company/"+encodeURIComponent(r.ticker)} className="block truncate font-medium text-terminal-link hover:underline" title={"查看"+r.name+"详情"}>{r.name}</Link>
           <div className="font-mono text-[11px] text-terminal-muted">{r.ticker}</div>
         </div>
       ),
@@ -240,7 +246,7 @@ export default function DashboardPage() {
       width: 124,
       render: (_: number | null, r) => {
         const primary = r.primaryValuation;
-        if (primary.kind === "unavailable") return <Tooltip title={primary.reason}><Tag color="orange">待核验</Tag></Tooltip>;
+        if (primary.kind === "unavailable") return <ReviewFlag reason={primary.reason}/>;
         if (primary.kind === "legacy") return <Tooltip title={primary.reason}>
           <span className="whitespace-nowrap"><span className="font-mono">¥{fmt(primary.price, 2)}</span> <span className="text-[10px] text-terminal-muted">简化参考</span></span>
         </Tooltip>;
@@ -333,7 +339,7 @@ export default function DashboardPage() {
       render: (v: number) => <span>{fmt(v * 100, 2)}%</span>,
     },
     {
-      title: "叙事分级诊断",
+      title: "估值判断",
       dataIndex: "diagnosis",
       width: 132,
       render: (v?: string) => v
@@ -391,13 +397,13 @@ export default function DashboardPage() {
       width: 150,
       render: (_, r) => (
         <div>
-          <div className="font-medium text-terminal-ink">{r.name}</div>
+          <Link className="font-medium text-terminal-link hover:underline" href={companies.some(c=>c.ticker===r.ticker) ? "/company/"+encodeURIComponent(r.ticker) : "/valuation/new?ticker="+encodeURIComponent(r.ticker)}>{r.name}</Link>
           <div className="font-mono text-[11px] text-terminal-muted">{r.ticker}</div>
         </div>
       ),
     },
     {
-      title: "档案市价",
+      title: "估值时股价",
       dataIndex: "currentPrice",
       width: 90,
       className: "font-mono-num",
@@ -447,7 +453,7 @@ export default function DashboardPage() {
       ),
     },
     {
-      title: "E0净利(亿)",
+      title: "基期净利(亿)",
       dataIndex: "e0",
       width: 90,
       className: "font-mono-num",
@@ -455,7 +461,7 @@ export default function DashboardPage() {
       render: (v: number) => <span>{fmt(v, 1)}</span>,
     },
     {
-      title: "营收S0(亿)",
+      title: "基期营收(亿)",
       dataIndex: "revenue",
       width: 100,
       className: "font-mono-num",
@@ -504,12 +510,13 @@ export default function DashboardPage() {
 
   return (
     <div className="valuation-dashboard min-h-screen bg-terminal-canvas text-terminal-ink">
-      {/* 看板操作 */}
+      {readError&&<div className="terminal-toolbar" role="alert">{readError}<button className="terminal-retry" onClick={loadData} disabled={loading}>重试</button></div>}
       <AppHeader
         title="DCF 估值穿透与弹性空间测算终端"
         subtitle="正向 20 年 DCF 内在价值 + 逆向终局现金流 L 反算 · 安全：服务端二次校验"
         actions={
           <Space wrap size={6}>
+            <Button href="/investment?view=screen">基本面筛选</Button>
             <Button icon={<ReloadOutlined />} onClick={() => { void loadData(); setQuoteRefresh(key => key + 1); }}>
               刷新
             </Button>
@@ -534,7 +541,7 @@ export default function DashboardPage() {
           <Statistic title="待核验" value={missingCount} />
         </section>
 
-        <div className="grid min-w-0 items-start gap-2 xl:grid-cols-[minmax(0,1fr)_264px]">
+        <div className="board-layout grid min-w-0 items-start gap-2 xl:grid-cols-[minmax(0,1fr)_264px]">
         <div className="grid min-w-0 gap-2">
         <Card size="small" className="terminal-watchlist min-w-0" title="估值监控列表"
           extra={
@@ -560,10 +567,11 @@ export default function DashboardPage() {
                 const value = field === "currentPrice" ? marketQuotePrice(quote?.price ?? row.currentPrice, row.ticker)
                   : field === "marketCap" ? fmt(quote ? quote.price * row.shares : row.marketCap)
                   : String(row[field] ?? "—");
-                return <div key={field}><span>{String(col.title)}</span><strong>{value}</strong></div>;
+                return <div key={field}><span>{String(col.title)}</span><strong>{field==="name"?<Link href={"/company/"+encodeURIComponent(row.ticker)}>{value}</Link>:value}</strong></div>;
               })}</div>;
             } }}
             dataSource={filtered}
+            onRow={row=>({onClick: e=>{if(!(e.target as HTMLElement).closest("a,button"))setSelectedId(row.id)}})}
             rowClassName={(company) => company.id === selected?.id ? "watchlist-selected" : ""}
             loading={loading}
             scroll={{ x: 680, y: 420 }}
@@ -577,10 +585,11 @@ export default function DashboardPage() {
           />
         </Card>
 
-        <Card size="small" title="基准库档案" extra={<span className="text-xs text-terminal-muted">只读参考</span>}>
+        <Card size="small" title="基准公司对照" extra={<span className="text-xs text-terminal-muted">只读参考</span>}>
           <Table
             rowKey="id"
             columns={baselineColumns.filter(col=>!col.dataIndex || ["name","ticker","currentPrice","e0","revenue"].includes(String(col.dataIndex)))}
+            locale={{emptyText:"暂无基准公司"}}
             dataSource={baselineCompanies}
             loading={baselineLoading}
             scroll={{ x: 460, y: 320 }}
@@ -591,7 +600,7 @@ export default function DashboardPage() {
         </Card>
         </div>
         <aside aria-label="标的监控面板" className="grid min-w-0 grid-cols-1 items-start gap-2">
-        <Card size="small" title="标的快照" className="min-w-0">
+        <Card size="small" title="公司概览" className="min-w-0">
           {selected ? <>
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
               <Link href={`/company/${encodeURIComponent(selected.ticker)}`} className="font-semibold text-terminal-link hover:underline">{selected.name}</Link>
@@ -600,9 +609,9 @@ export default function DashboardPage() {
             <dl className="snapshot-grid">
               <dt>最新市价</dt><dd>{marketQuotePrice(selectedQuote?.price ?? selected.currentPrice, selected.ticker)}
                 <div className="text-[10px] text-terminal-muted">{marketQuoteCaption(selectedQuote, quoteFailed)}</div></dd>
-              <dt>主估值</dt><dd>{selected.primaryValuation.kind === "unavailable" ? "待核验" : `${fmt(selected.primaryValuation.price, 2)} ${selected.primaryValuation.kind === "operating" ? selected.primaryValuation.publication.currency : "元"}/股`}</dd>
-              <dt>同日潜在空间</dt><dd className={selected.upside === null || selected.upside === 0 ? undefined : selected.upside > 0 ? "txt-pos" : "txt-neg"}>{selected.upside === null ? "—" : fmtPct(selected.upside)}</dd>
-              <dt>{selectedQuote ? "估算市值" : "档案市值"}</dt><dd>{fmt(selectedMarketCap ?? selected.marketCap)} 亿</dd>
+              <dt>主估值</dt><dd>{selected.primaryValuation.kind === "unavailable" ? <ReviewFlag reason={selected.primaryValuation.reason}/> : `${fmt(selected.primaryValuation.price, 2)} ${selected.primaryValuation.kind === "operating" ? selected.primaryValuation.publication.currency : "元"}/股`}</dd>
+              <dt>估值日涨跌空间</dt><dd className={selected.upside === null || selected.upside === 0 ? undefined : selected.upside > 0 ? "txt-pos" : "txt-neg"}>{selected.upside === null ? "—" : fmtPct(selected.upside)}</dd>
+              <dt>{selectedQuote ? "估算市值" : "估值时市值"}</dt><dd>{fmt(selectedMarketCap ?? selected.marketCap)} 亿</dd>
               <dt>净现金</dt><dd>{fmt(selected.netCash)} 亿</dd>
               <dt>估值日期</dt><dd>{selected.primaryValuation.kind === "operating" ? selected.primaryValuation.publication.valuationDate : "—"}</dd>
               {selected.primaryValuation.kind === "operating" && <>
@@ -621,7 +630,7 @@ export default function DashboardPage() {
                 onClick={() => setQuadrantFilter(quadrantFilter === quadrant.key ? "" : quadrant.key)}
                 className="flex min-w-0 items-center gap-2 rounded-md border border-terminal-line px-2.5 py-2 text-left text-xs text-terminal-muted hover:bg-terminal-hover hover:text-terminal-ink focus-visible:outline focus-visible:outline-terminal-accent-hover aria-pressed:border-terminal-accent-hover aria-pressed:bg-terminal-hover aria-pressed:text-terminal-ink">
                 <span aria-hidden="true" className={quadrant.color === "green" ? "size-1.5 shrink-0 rounded-full bg-terminal-positive" : "size-1.5 shrink-0 rounded-full bg-terminal-negative"} />
-                <span className="flex-1">{quadrant.key}</span>
+                <span className="flex-1">{quadrant.label}</span>
                 <span className="font-mono text-terminal-ink">{quadrant.count}</span>
               </button>
             ))}

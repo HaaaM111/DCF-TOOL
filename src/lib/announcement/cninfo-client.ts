@@ -12,7 +12,7 @@
 import { z } from "zod";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0";
-const REFERER = "http://www.cninfo.com.cn/";
+const REFERER = "https://www.cninfo.com.cn/";
 const ORG_ID_CACHE_TTL_MS = 10 * 60 * 1000; // orgId 缓存 10 分钟
 const MAX_PAGES = 3; // 按需场景翻页上限（pageSize=30，足够覆盖近 30 天）
 
@@ -44,7 +44,7 @@ const rawAnnouncementSchema = z.object({
 });
 
 const queryResponseSchema = z.object({
-  announcements: z.array(rawAnnouncementSchema).optional().default([]),
+  announcements: z.array(rawAnnouncementSchema).nullish().transform(rows=>rows??[]),
   hasMore: z.boolean().optional().default(false),
 });
 
@@ -64,7 +64,7 @@ export async function fetchOrgId(secCode: string): Promise<string | null> {
   const cached = orgIdCache.get(secCode);
   if (cached) return cached;
 
-  const res = await fetch("http://www.cninfo.com.cn/new/information/topSearch/query", {
+  const res = await fetch("https://www.cninfo.com.cn/new/information/topSearch/query", {
     method: "POST",
     headers: {
       "User-Agent": UA,
@@ -113,7 +113,7 @@ export async function fetchAnnouncements(
       seDate: `${from}~${to}`,
       isHLtitle: "true",
     }).toString();
-    const res = await fetch("http://www.cninfo.com.cn/new/hisAnnouncement/query", {
+    const res = await fetch("https://www.cninfo.com.cn/new/hisAnnouncement/query", {
       method: "POST",
       headers: {
         "User-Agent": UA,
@@ -129,7 +129,7 @@ export async function fetchAnnouncements(
     }
     const json = queryResponseSchema.parse(await res.json());
     for (const a of json.announcements) {
-      if (!a.announcementId || !a.announcementTitle) continue;
+      if (!a.announcementId || !a.announcementTitle || !a.announcementTime) continue;
       const adjunct = a.adjunctUrl ?? "";
       out.push({
         announcementId: String(a.announcementId),

@@ -1,0 +1,26 @@
+export const modules = [
+  ["plan", "回报与决策"],
+  ["portfolio", "模拟组合"],
+  ["track", "投后跟踪"],
+  ["ledger", "决策流水"],
+  ["screen", "基本面筛选"],
+  ["performance", "组合绩效"],
+  ["risk", "风险分析"],
+  ["backtest", "历史回测"],
+  ["allocation", "组合优化"],
+  ["factors", "因子研究"],
+  ["committee", "AI 投委会"],
+  ["monitor", "监控简报"],
+  ["forecast", "盈利预测"],
+  ["sizing", "动态仓位"],
+  ["cockpit", "投资驾驶舱"],
+  ["announcements", "公告中心"],
+  ["agent", "个股问答"],
+  ["financials", "历史财报"],
+] as const;
+export const groups = [
+  { name: "投资决策", items: [14, 0, 10, 16, 15] },
+  { name: "选股研究", items: [4, 17, 12, 9, 7] },
+  { name: "组合管理", items: [1, 13, 8, 6, 5] },
+  { name: "跟踪复盘", items: [11, 2, 3] },
+];

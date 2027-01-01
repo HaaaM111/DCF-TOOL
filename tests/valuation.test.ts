@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { calcDcf,calcForwardDcf } from "../src/lib/dcf";
 import { simulateWithJumps } from "../src/lib/jump-simulation";
-import { compareMultiples } from "../src/lib/relative-multiples";
+import { compareMultiples, peerFundamentalDistances } from "../src/lib/relative-multiples";
 import { crossValidate,calcRelativeValuation,calcSensitivityHeatmap } from "../src/lib/valuation-validation";
 import { assumptionsSchema,companySchema } from "../src/lib/validation";
 const a={baseFcf:10,g1:.05,g2:.03,g3:.02,perpetualG:.01,ke:.1,payoutRate1:.5,payoutRate2:.7,e1:10,e2:11,e3:12,reverseR:.1,exitPe:8,transitionG:.03,terminalProfitEst:20};
@@ -20,6 +20,24 @@ test("EV multiples bridge enterprise value back to equity",()=>{const r=compareM
 test("peer outlier affects mean but not median主口径",()=>{const outlier={...subject,ticker:"P4",marketCap:100000};const r=compareMultiples(subject,[...peers,outlier]);const pe=r.methods[0];assert.equal(pe.median,12);assert.ok(pe.mean!>1000);assert.equal(pe.equityValue,120);});
 test("insufficient data never becomes agreement",()=>{assert.deepEqual(crossValidate(100,0),{diffRate:null,conclusion:"数据不足"});assert.equal(compareMultiples(subject,[]).status,"insufficient_data");assert.equal(compareMultiples(subject,peers.slice(0,2)).relativeValue,null);});
 test("missing EBIT is unavailable, not zero or inferred from net profit",()=>{const r=compareMultiples({...subject,ebit:undefined},peers);assert.equal(r.methods.find(x=>x.name==="EV/EBIT")?.equityValue,null);});
+test("leave-one-out shows the change in PE midpoint without changing the published basis", () => {
+  const cases = peers.map((peer, i) => ({ ...peer, marketCap: [80, 120, 400][i] }));
+  const pe = compareMultiples(subject, cases).methods[0];
+  assert.equal(pe.median, 12);
+  assert.deepEqual(pe.leaveOneOut, { low: 10, high: 26, remainingCount: 2, cases: [
+    { ticker: "P1", median: 26 }, { ticker: "P2", median: 24 }, { ticker: "P3", median: 10 },
+  ] });
+});
+test("fundamental distance keeps censored earnings out of profitability ranks", () => {
+  const result = peerFundamentalDistances(subject, [
+    { ...peers[0], e0: subject.e0 },
+    { ...peers[1], e0: subject.e0 * 2 },
+    { ...peers[2], e0: Number.NaN },
+  ]);
+  assert.equal(result.get("P1"), 0);
+  assert.ok(result.get("P2")! > 0);
+  assert.equal(result.has("P3"), false);
+});
 test("legacy PE valuation uses peer median rather than mean",()=>{const r=calcRelativeValuation(100,10,50,40,[...peers,{...subject,ticker:"P4",marketCap:100000}]);assert.equal(r.peValue,120);});
 
 test("PE mirror bridges FCF payouts to terminal net profit",()=>{const r=calcDcf({...a,g1:0,g2:0,g3:0,perpetualG:0,exitPe:10,terminalProfitEst:20},b);assert.ok(Math.abs(r.gordon.impliedKe-.035)<1e-12);});

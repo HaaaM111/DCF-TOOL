@@ -52,13 +52,20 @@ export interface CombinedMarketNews {
 
 /** 共享的财经快讯聚合器，使 /api/news 与 /api/market-news 复用同一份内存缓存与并发去重。 */
 export async function readCombinedMarketNews(): Promise<CombinedMarketNews | null> {
-  const feeds = (await Promise.all([readEastmoney(), readSina()])).filter(
-    (feed): feed is MarketNewsFeed => feed !== undefined,
-  );
+  const feeds = await currentFeeds();
   if (!feeds.length) return null;
   return {
     items: mergeMarketNews(feeds.map((feed) => feed.items)),
-    updatedAt: feeds.map((feed) => feed.updatedAt).sort().at(-1),
+    updatedAt: feeds
+      .map((feed) => feed.updatedAt)
+      .sort()
+      .at(-1),
     stale: feeds.every((feed) => feed.stale),
   };
+}
+
+export async function currentFeeds() {
+  return (await Promise.all([readEastmoney(), readSina()])).filter(
+    (feed): feed is MarketNewsFeed => feed !== undefined,
+  );
 }

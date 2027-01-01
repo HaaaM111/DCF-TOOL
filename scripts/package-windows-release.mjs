@@ -24,6 +24,8 @@ const allowed = file => !path.basename(file).startsWith('.env') &&
 fs.cpSync(standalone, output, { recursive: true, dereference: true, filter: allowed });
 const configName = path.basename(build);
 fs.cpSync(path.join(build, 'static'), path.join(output, configName, 'static'), { recursive: true });
+fs.mkdirSync(path.join(output, 'prisma'), { recursive: true });
+fs.copyFileSync('prisma/investment.sql', path.join(output, 'prisma/investment.sql'));
 if (fs.existsSync('public')) fs.cpSync('public', path.join(output, 'public'), { recursive: true, filter: allowed });
 
 const runtime = path.join(output, 'runtime');

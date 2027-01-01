@@ -2,7 +2,7 @@ export const MARKET_QUOTE_BATCH_SIZE = 12;
 export const MARKET_QUOTE_POLL_MS = 60_000;
 
 export type MarketQuote =
-  | { price: number; date: string; kind: "snapshot"; source: "ifind"; timestamp: string }
+  | { price: number; date: string; kind: "snapshot"; source: "ifind" | "eastmoney" | "tencent"; timestamp: string }
   | { price: number; date: string; kind: "daily-close"; source: "ifind" | "eastmoney" };
 
 export type MarketQuotes = Record<string, MarketQuote | null>;
@@ -16,10 +16,9 @@ export function marketQuotePrice(price: number, ticker: string) {
 }
 
 export function marketQuoteCaption(quote: MarketQuote | null | undefined, failed: boolean) {
-  if (!quote) return failed ? "行情暂不可用 · 档案价" : "档案价";
-  const source = quote.source === "ifind" ? "iFinD" : "东方财富";
+  if (!quote) return failed ? "行情暂不可用 · 估值时股价" : "估值时股价";
   const detail = quote.kind === "snapshot"
     ? `${quote.date} ${quote.timestamp.slice(11, 19)}`
     : `${quote.date} 收盘`;
-  return `${detail} · ${source}${failed ? " · 刷新失败" : ""}`;
+  return `${detail}${failed ? " · 刷新失败" : ""}`;
 }

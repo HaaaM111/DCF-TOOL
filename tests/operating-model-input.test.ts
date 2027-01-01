@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeOperatingModel, analyzeOperatingReport, operatingModelInputSchema } from "../src/lib/operating-model-input";
+import { analyzeOperatingModel, analyzeOperatingReport, operatingModelInputSchema, operatingPriceBridge } from "../src/lib/operating-model-input";
 import { operatingAnalysisSchema } from "../src/lib/operating-scenarios";
 
 const draft = {
@@ -74,4 +74,45 @@ test("accepts existing immutable snapshots without changing their serialized inp
   const input = operatingModelInputSchema.parse(raw);
   assert.equal(JSON.stringify(input), JSON.stringify(original));
   assert.equal(analyzeOperatingModel(input).inputAudit.forecast, null);
+});
+
+test("rejects post-cutoff evidence and prevents retrospective comparisons", () => {
+  const raw = { ...draft, openingSource: { name: "财报", availableOn: "2025-12-31" },
+    forecastSource: { name: "预测", availableOn: "2025-12-31" },
+    quote: { price: 12, date: "2025-12-31", source: "收盘" } };
+  const evidence = { field: "shares", source: "年报", locator: "第十页", edition: "restated", periodEnd: "2025-12-31" };
+  assert.ok(!operatingModelInputSchema.safeParse({ ...raw, evidence: [{ ...evidence, availableOn: "2026-05-01" }] }).success);
+  const result = analyzeOperatingModel(operatingModelInputSchema.parse({ ...raw, evidence: [{ ...evidence, availableOn: "2026-04-01" }] }));
+  assert.equal(result.retrospective, true);
+  assert.equal(result.marketComparable, false);
+  assert.equal(result.impliedMarginShift, null);
+});
+
+test("business-driver simulations are seeded and preserve the separate workbook scenario", () => {
+  const simulation = { samples: 250, waccStd: 0, growthStd: 0, business: { revenueStd: 0.1, marginStd: 0.02, turnoverStd: 0.03 } };
+  const input = operatingModelInputSchema.parse({ ...draft, scenarios: { simulation } });
+  const first = analyzeOperatingModel(input);
+  assert.deepEqual(first.simulation, analyzeOperatingModel(input).simulation);
+  assert.ok(first.simulation!.coherent!.p95 > first.simulation!.coherent!.p5);
+  assert.equal(first.simulation!.workbook!.p95, first.simulation!.workbook!.p5);
+  assert.ok(Math.abs(first.terminal.growth / first.terminal.impliedRoic! - first.terminal.reinvestmentRate!) < 1e-10);
+  assert.ok(!operatingModelInputSchema.safeParse({ ...input, forecastDrivers: undefined }).success);
+});
+
+test("same-date reverse margin and the version bridge reconcile with a controlled forecast", () => {
+  const original = operatingModelInputSchema.parse({
+    ...draft, openingSource: { name: "原始数据", availableOn: "2025-12-31" },
+    forecastSource: { name: "原始预测", availableOn: "2025-12-31" },
+  });
+  const revised = operatingModelInputSchema.parse({ ...draft, forecastDrivers: draft.forecastDrivers.map((row) => ({
+    ...row, segments: row.segments.map((s) => ({ ...s, afterTaxOperatingMargin: s.afterTaxOperatingMargin + 0.02 })),
+  })) });
+  const newPrice = analyzeOperatingModel(revised).prices.reoi;
+  const withQuote = analyzeOperatingModel(operatingModelInputSchema.parse({
+    ...original, quote: { price: newPrice, date: "2025-12-31", source: "测试" },
+  }));
+  assert.ok(Math.abs(withQuote.impliedMarginShift! - 0.02) < 1e-10);
+  const bridge = operatingPriceBridge(original, revised)!;
+  assert.ok(Math.abs(bridge.start + bridge.changes.reduce((sum, row) => sum + row.change, 0) - newPrice) < 1e-10);
+  assert.equal(operatingPriceBridge(original, { ...revised, currency: "HKD" }), null);
 });

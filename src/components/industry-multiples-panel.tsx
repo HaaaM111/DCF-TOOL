@@ -7,7 +7,6 @@ import type { IndustrySnapshotView } from "@/lib/industry-snapshot";
 type Group = { industry: string; candidates: number };
 const endpoint = "/api/settings/industry-multiples";
 const display = (n: number | null | undefined) => n == null ? "—" : n.toFixed(2);
-const provider = (name: string) => name === "ifind" ? "同花顺 iFinD" : "东方财富";
 const names = ["P/E", "P/B", "P/S", "EV/Revenue", "EV/EBITDA", "EV/EBIT"];
 
 export default function IndustryMultiplesPanel() {
@@ -63,7 +62,7 @@ export default function IndustryMultiplesPanel() {
       setSnapshot(data.snapshot);
       setMessage(data.mode === "fallback" ? "未取得新的同口径资料，显示最近可用快照。" : "行业快照已保存。");
     } catch (cause) {
-      setError(cause instanceof Error && cause.name !== "TimeoutError" ? cause.message : "数据源响应超时，请稍后重试");
+      setError(cause instanceof Error && cause.name !== "TimeoutError" ? cause.message : "更新超时，请稍后重试");
     } finally {
       setBusy(false);
     }
@@ -105,10 +104,6 @@ export default function IndustryMultiplesPanel() {
         { title: "样本", render: (_, row) => `${row.name} ${row.ticker}` },
         ...names.map((name) => ({ title: name, key: name, align: "right" as const,
           render: (_: unknown, row: IndustrySnapshotView["samples"][number]) => display(row.multiples[name]) })),
-        { title: "财报 / 行情", render: (_, row) => <span title={row.supplementalSource ?? undefined}>
-          {provider(row.financialSource)} / {provider(row.quoteSource)}
-          {row.equitySource && row.equitySource !== row.financialSource && ` · 净资产 ${provider(row.equitySource)}`}
-        </span> },
       ]} />
       {snapshot.excluded.length > 0 && <p className="mt-3 text-xs text-terminal-muted">
         未入库：{snapshot.excluded.map((item) => `${item.name}（${item.excluded}）`).join("、")}

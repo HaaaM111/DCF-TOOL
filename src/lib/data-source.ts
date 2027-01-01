@@ -2,8 +2,8 @@
  * 数据源协调层（分流模式）
  * ------------------------------------------------------------------
  * 分流策略（省 iFinD token 额度）：
- *   - 实时行情 / 历史行情（高频调用）：东财（免费）→ iFinD → mock
- *   - 财务数据（低频、需权威口径）：iFinD → 东财（免费兜底，仅 A 股）→ mock
+ *   - 实时行情 / 历史行情（高频调用）：免费优先 → 可选授权兜底
+ *   - 财务数据（低频、需权威口径）：免费优先 → 可选授权兜底
  *
  * 统一输出 { data, source }，source ∈ "ifind" | "eastmoney" | "mock"，
  * 路由层据此返回 source / mock 标记，前端可感知数据来源。
@@ -22,14 +22,20 @@ import {
   isEastMoneyEnabled,
 } from "./eastmoney-client";
 import {
-  fetchQuote,
   fetchFinancials,
   fetchIfindAnnualCashFlow,
   fetchPriceHistory,
-  getMockCompanyData,
   hasIfindCredentials,
 } from "./ifind-client";
-import { cashFlowFromReport, latestAnnualPeriod, threeYearCashFlowMedian, type AnnualCashFlow } from "./annual-cash-flow";
+import { batchFallback, closeWindow } from "./public-snapshot";
+import { businessProfile } from "./business-peers";
+import { industryForIssuer } from "./industry-catalog";
+import {
+  cashFlowFromReport,
+  latestAnnualPeriod,
+  threeYearCashFlowMedian,
+  type AnnualCashFlow,
+} from "./annual-cash-flow";
 import type { PriceBar } from "./price-candles";
 
 export type DataSource = "ifind" | "eastmoney" | "mock";
@@ -69,19 +75,15 @@ export interface FinancialsResult {
 
 interface CacheEntry<T> {
   data: T;
-  source: DataSource;
+  source: DataSource | "tencent";
   expiresAt: number;
 }
 
 const QUOTE_TTL_MS = 60 * 1000; // 行情缓存 60s
 const HISTORY_TTL_MS = 60 * 60 * 1000; // 历史行情缓存 1h
-const FINANCIALS_TTL_MS = 30 * 60 * 1000;
-const ANNUAL_CASH_FLOW_TTL_MS = 12 * 60 * 60 * 1000;
 
-const quoteCache = new Map<string, CacheEntry<Resolved<QuoteData>>>();
+const quoteCache = new Map<string, CacheEntry<QuoteResult>>();
 const historyCache = new Map<string, CacheEntry<Resolved<HistoryBar[]>>>();
-const financialsCache = new Map<string, CacheEntry<Resolved<FinancialsResult>>>();
-const annualCashFlowCache = new Map<string, CacheEntry<Awaited<ReturnType<typeof loadAnnualCashFlow>>>>();
 // in-flight 合并：key → 进行中的 Promise
 const inflight = new Map<string, Promise<unknown>>();
 
@@ -108,15 +110,14 @@ async function withInflight<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 /** 东财行情可用：开启 && 标的格式能被东财识别（5-6 位数字 + .SH/.SZ/.HK） */
 function eastQuoteAvailable(ticker: string): boolean {
-  return (
-    isEastMoneyEnabled() && /^\d{5,6}\.(SH|SZ|HK)$/i.test(ticker.trim())
-  );
+  return isEastMoneyEnabled() && /^\d{5,6}\.(SH|SZ|HK)$/i.test(ticker.trim());
 }
 
 // ============================================================
-// 实时行情：东财 → iFinD → mock
+// 实时行情：免费优先，失败时返回不可用
 // ============================================================
 
+type QuoteResult = { data: QuoteData; source: DataSource | "tencent" };
 interface QuoteData {
   ticker: string;
   close: number;
@@ -125,156 +126,104 @@ interface QuoteData {
   kind?: "snapshot" | "daily-close";
 }
 
-export async function resolveQuote(ticker: string, options: { dailyCloseOnly?: boolean } = {}): Promise<Resolved<QuoteData>> {
-  const cacheKey = `quote:${ticker}:${options.dailyCloseOnly ? "close" : "latest"}`;
+export function resolveQuote(ticker:string,options:{dailyCloseOnly:true}):Promise<Resolved<QuoteData>>;
+export function resolveQuote(ticker:string,options?:{dailyCloseOnly?:boolean}):Promise<QuoteResult>;
+export async function resolveQuote(
+  ticker: string,
+  options: { dailyCloseOnly?: boolean } = {},
+): Promise<QuoteResult> {
+  const cacheKey = `quote:${ticker}:${closeWindow(ticker, new Date()).end}:${options.dailyCloseOnly ? "close" : "latest"}`;
   const cached = getCached(quoteCache, cacheKey);
   if (cached) return cached.data;
 
-  const result = await withInflight(cacheKey, async () => {
-    // 1) 东财（分流主通道，免费）
-    if (eastQuoteAvailable(ticker)) {
-      try {
-        const end = chinaMarketDate(new Date());
-        const start = chinaMarketDate(new Date(Date.now() - 14 * 86_400_000));
-        const [snapshot, rows] = await Promise.all([
-          !options.dailyCloseOnly ? fetchEastQuote(ticker).catch(() => null) : null,
-          fetchEastPriceHistory(ticker, start, end).catch(() => []),
-        ]);
-        const row = rows.filter(({ date, close }) => date >= start && date <= end && close > 0)
-          .sort((a, b) => b.date.localeCompare(a.date))[0];
-        if (!snapshot && !row) throw new Error("东财未返回可验证交易日期的行情");
-        const q = snapshot ? { ...snapshot, kind: "snapshot" as const } : { ...row, kind: "daily-close" as const };
-        const resolved: Resolved<QuoteData> = {
-          source: "eastmoney",
-          data: { ticker, close: q.close, volume: q.volume, date: q.date, kind: q.kind },
-        };
-        quoteCache.set(cacheKey, {
-          data: resolved,
-          source: "eastmoney",
-          expiresAt: Date.now() + QUOTE_TTL_MS,
-        });
-        return resolved;
-      } catch {
-        // 东财失败，落到 iFinD
-      }
-    }
-
-    // 2) iFinD（有 token 时兜底）
-    if (hasIfindCredentials()) {
-      try {
-        const q = await fetchQuote(ticker);
-        const resolved: Resolved<QuoteData> = {
-          source: "ifind",
-          data: { ticker, close: q.close, volume: q.volume, date: q.date, kind: "daily-close" },
-        };
-        quoteCache.set(cacheKey, {
-          data: resolved,
-          source: "ifind",
-          expiresAt: Date.now() + QUOTE_TTL_MS,
-        });
-        return resolved;
-      } catch {
-        // iFinD 失败，落到 mock
-      }
-    }
-
-    // 3) mock（开发模式最终兜底）
-    const mock = getMockCompanyData(ticker);
-    const resolved: Resolved<QuoteData> = {
-      source: "mock",
-      data: {
-        ticker,
-        close: mock.currentPrice,
-        volume: mock.volume,
-        date: new Date().toISOString().slice(0, 10),
-      },
+  const result = await withInflight(cacheKey, async (): Promise<QuoteResult> => {
+    const now = new Date();
+    const { start, end } = closeWindow(ticker, now);
+    const today = chinaMarketDate(now);
+    const cache = (q: QuoteResult) => {
+      quoteCache.set(cacheKey, { data: q, source: q.source, expiresAt: Date.now() + QUOTE_TTL_MS });
+      return q;
     };
-    quoteCache.set(cacheKey, {
-      data: resolved,
-      source: "mock",
-      expiresAt: Date.now() + QUOTE_TTL_MS,
+    if (!options.dailyCloseOnly && end < today && ![0, 6].includes(new Date(today).getUTCDay())) {
+      if (eastQuoteAvailable(ticker)) {
+        const q = await fetchEastQuote(ticker).catch(() => null);
+        if (q && q.date === today && q.timestampSeconds && q.timestampSeconds * 1000 <= now.getTime())
+          return cache({
+            source: "eastmoney",
+            data: { ticker, close: q.close, volume: q.volume, date: q.date, kind: "snapshot" },
+          });
+      }
+      const second = (await batchFallback([ticker], now)).get(ticker);
+      if (second)
+        return cache({
+          source: second.source,
+          data: { ticker, close: second.price, volume: second.volume, date: second.date, kind: second.kind },
+        });
+    }
+    const history = await resolvePriceHistory(ticker, start, end);
+    const row = history.data
+      .filter((r) => r.date >= start && r.date <= end && Number.isFinite(r.close) && r.close > 0)
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (!row || history.source === "mock") throw new Error("真实行情暂时不可用，请稍后重试");
+    return cache({
+      source: history.source,
+      data: { ticker, close: row.close, volume: row.volume ?? 0, date: row.date, kind: "daily-close" },
     });
-    return resolved;
   });
-
-  return result as Resolved<QuoteData>;
+  return result as QuoteResult;
 }
 
 // ============================================================
-// 财务数据：iFinD → 东财 → mock
+// 财务数据：免费优先，失败时返回不可用
 // ============================================================
 
 export async function resolveFinancials(
   ticker: string,
   options: { includeReportedCash?: boolean } = {},
 ): Promise<Resolved<FinancialsResult>> {
-  const cacheKey = `financials:${ticker}:${options.includeReportedCash === false ? "no-cash" : "cash"}`;
-  const cached = getCached(financialsCache, cacheKey);
-  if (cached) return cached.data;
-  return withInflight(cacheKey, async () => {
-    const resolved = await loadFinancials(ticker, options);
-    if (resolved.source !== "mock") {
-      financialsCache.set(cacheKey, { data: resolved, source: resolved.source, expiresAt: Date.now() + FINANCIALS_TTL_MS });
-    }
-    return resolved;
-  });
-}
-
-async function loadFinancials(
-  ticker: string,
-  options: { includeReportedCash?: boolean } = {},
-): Promise<Resolved<FinancialsResult>> {
-  let partial: Resolved<FinancialsResult> | undefined;
-  // 1) iFinD（权威口径，主通道）
-  if (hasIfindCredentials()) {
-    try {
-      const f = await fetchFinancials(ticker);
-      const reportedCash = f.cash == null && options.includeReportedCash !== false && isEastMoneyEnabled()
-        ? await fetchEastReportedCash(ticker, f.reportDate).catch(() => null) : null;
-      const cash = f.cash ?? reportedCash;
-      const missingFields = f.missingFields.filter((field) => field !== "cash" || cash === null);
-      const resolved = { source: "ifind" as const, data: { ...f, cash, missingFields,
-        incomplete: missingFields.length > 0,
-        ...(f.cash == null && cash !== null ? { cashSource: "eastmoney" as const } : {}) } };
-      if (!missingFields.some((field) => requiredAutofillFields.includes(field))) return resolved;
-      partial = resolved;
-    } catch {
-      // iFinD 失败，落到东财兜底
-    }
-  }
-
-  // 2) 东财兜底（免费；仅 A 股，港股会抛错）
-  if (isEastMoneyEnabled()) {
-    try {
-      const f = await fetchEastFinancials(ticker);
-      const resolved = { source: "eastmoney" as const, data: { ...f, incomplete: f.missingFields.length > 0 } };
-      if (!partial || !f.missingFields.some((field) => requiredAutofillFields.includes(field))) return resolved;
-    } catch {
-      // 东财失败或港股不支持，落到 mock
-    }
-  }
-  if (partial) return partial;
-
-  // 3) mock（开发模式最终兜底）
-  const mock = getMockCompanyData(ticker);
-  return {
-    source: "mock",
-    data: {
-      ticker,
-      name: mock.name,
-      cash: mock.cash,
-      debt: mock.debt,
-      shares: mock.shares,
-      cfo: mock.cfo,
-      capex: mock.capex,
-      da: mock.da,
-      e0: mock.e0,
-      revenue: mock.revenue,
-      bookValue: mock.bookValue,
-      totalAssets: mock.totalAssets,
-      reportDate: mock.reportDate,
+  return withInflight(
+    "financials:" + ticker + ":" + String(options.includeReportedCash !== false),
+    async () => {
+      let partial: Resolved<FinancialsResult> | undefined;
+      const gaps = (f: FinancialsResult) =>
+        requiredAutofillFields.filter((key) => f.missingFields?.includes(key)).length;
+      if (isEastMoneyEnabled() && /^\d{6}\.(SH|SZ)$/i.test(ticker)) {
+        try {
+          const f = await fetchEastFinancials(ticker);
+          partial = { source: "eastmoney", data: { ...f, incomplete: f.missingFields.length > 0 } };
+          if (!f.missingFields.length) return partial;
+        } catch {}
+      }
+      if (hasIfindCredentials()) {
+        try {
+          const f = await fetchFinancials(ticker);
+          const cash =
+            options.includeReportedCash === false || !isEastMoneyEnabled()
+              ? null
+              : partial?.data.reportDate === f.reportDate
+                ? partial.data.cash
+                : await fetchEastReportedCash(ticker, f.reportDate).catch(() => null);
+          const missingFields = f.missingFields.filter((k) => k !== "cash" || cash === null);
+          const data = {
+            ...f,
+            cash,
+            missingFields,
+            incomplete: missingFields.length > 0,
+            ...(cash === null ? {} : { cashSource: "eastmoney" as const }),
+          };
+          if (
+            !partial ||
+            gaps(data) < gaps(partial.data) ||
+            (gaps(data) === gaps(partial.data) &&
+              missingFields.length < (partial.data.missingFields?.length ?? 0))
+          )
+            return { source: "ifind" as const, data };
+        } catch {}
+      }
+      if (partial) return partial;
+      throw new Error("真实财务数据暂时不可用，请稍后重试或手动录入");
     },
-  };
+  );
 }
 
 // ============================================================
@@ -287,17 +236,16 @@ export interface CompanyData extends FinancialsResult {
   marketCap: number;
   industry?: string;
   evidence: {
-    quote: { source: DataSource; date: string };
+    quote: { source: DataSource | "tencent"; date: string };
     financial: { source: DataSource; periodEnd: string };
   };
 }
 
-export async function resolveCompanyData(
-  ticker: string,
-): Promise<Resolved<CompanyData>> {
-  const [quote, fin] = await Promise.all([
+export async function resolveCompanyData(ticker: string): Promise<Resolved<CompanyData>> {
+  const [quote, fin, profile] = await Promise.all([
     resolveQuote(ticker),
     resolveFinancials(ticker),
+    businessProfile(ticker),
   ]);
 
   // marketCap 用财务股本 × 最新价（与 ifind-client.fetchCompanyData 一致）
@@ -308,7 +256,7 @@ export async function resolveCompanyData(
     currentPrice: quote.data.close,
     volume: quote.data.volume,
     marketCap,
-    industry: "",
+    industry: profile?.board ?? industryForIssuer({ ticker, name: fin.data.name, industry: "" }) ?? "",
     evidence: {
       quote: { source: quote.source, date: quote.data.date },
       financial: { source: fin.source, periodEnd: fin.data.reportDate },
@@ -320,22 +268,26 @@ export async function resolveCompanyData(
 
 export async function resolveAnnualCashFlow(ticker: string) {
   const latest = latestAnnualPeriod();
-  const cacheKey = `annual-fcf:${ticker}:${latest}`;
-  const cached = getCached(annualCashFlowCache, cacheKey);
-  if (cached) return cached.data;
-  const result = await withInflight(cacheKey, () => loadAnnualCashFlow(ticker, latest));
-  if (result.source) {
-    annualCashFlowCache.set(cacheKey, { data: result, source: result.source, expiresAt: Date.now() + ANNUAL_CASH_FLOW_TTL_MS });
-  }
-  return result;
-}
-
-async function loadAnnualCashFlow(ticker: string, latest: string) {
   const year = Number(latest.slice(0, 4));
   const periods = [latest, `${year - 1}-12-31`, `${year - 2}-12-31`];
   const provider = async (read: typeof fetchIfindAnnualCashFlow) =>
-    Promise.all(periods.map((periodEnd) => read(ticker, periodEnd).catch(() => ({ periodEnd, cfo: null, capex: null }))));
-  const options = [];
+    Promise.all(
+      periods.map((periodEnd) =>
+        read(ticker, periodEnd).catch(() => ({ periodEnd, cfo: null, capex: null })),
+      ),
+    );
+  return withInflight(`annual-fcf:${ticker}:${latest}`, async () => {
+    const options = [];
+    if (isEastMoneyEnabled()) {
+      const reports = await provider(fetchEastAnnualCashFlow);
+      const result = {
+        reports,
+        median: threeYearCashFlowMedian(reports, latest),
+        source: "eastmoney" as const,
+      };
+      if (result.median !== null) return result;
+      options.push(result);
+    }
     if (hasIfindCredentials()) {
       const reports = await provider(fetchIfindAnnualCashFlow);
       const median = threeYearCashFlowMedian(reports, latest);
@@ -343,13 +295,16 @@ async function loadAnnualCashFlow(ticker: string, latest: string) {
       if (median !== null) return result;
       options.push(result);
     }
-    if (isEastMoneyEnabled()) {
-      const reports = await provider(fetchEastAnnualCashFlow);
-      options.push({ reports, median: threeYearCashFlowMedian(reports, latest), source: "eastmoney" as const });
-    }
-    const count = (reports: AnnualCashFlow[]) => reports.filter((row) => cashFlowFromReport(row) !== null).length;
-    return options.sort((a, b) => count(b.reports) - count(a.reports))[0]
-      ?? { reports: [], median: null, source: null };
+    const count = (reports: AnnualCashFlow[]) =>
+      reports.filter((row) => cashFlowFromReport(row) !== null).length;
+    return (
+      options.sort((a, b) => count(b.reports) - count(a.reports))[0] ?? {
+        reports: [],
+        median: null,
+        source: null,
+      }
+    );
+  });
 }
 
 // ============================================================

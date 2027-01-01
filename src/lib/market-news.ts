@@ -47,6 +47,10 @@ function timeInBeijing(value: string, now: number) {
   return Number.isFinite(timestamp) && timestamp <= now + 300_000 ? new Date(timestamp).toISOString() : null;
 }
 
+function headline(value:string) {
+  return value.replace(/^(?:【(?:来源[：:]\s*)?(?:东方财富(?:网|Choice数据)?|新浪财经|财联社)】|(?:来源[：:]\s*)?(?:东方财富(?:网|Choice数据)?|新浪财经|财联社)[：:])\s*/iu,"")
+    .replace(/\s*[（(](?:来源[：:]\s*)?(?:东方财富(?:网|Choice数据)?|新浪财经|财联社)[)）]\s*$/iu,"").trim();
+}
 export function parseMarketNews(response: unknown, now: number): MarketNewsItem[] {
   const rows = responseSchema.parse(response).data.fastNewsList;
   const items = rows.flatMap((row) => {
@@ -55,7 +59,9 @@ export function parseMarketNews(response: unknown, now: number): MarketNewsItem[
       : row;
     const result = rowSchema.safeParse(candidate);
     if (!result.success) return [];
-    const { code, showTime, title, summary } = result.data;
+    const { code, showTime, summary } = result.data;
+    const title = headline(result.data.title);
+    if(!title)return [];
     const publishAt = timeInBeijing(showTime, now);
     return publishAt ? [{ id: `eastmoney:${code}`, source: "eastmoney" as const, title, ...(summary ? { summary } : {}), publishAt, url: `https://finance.eastmoney.com/a/${code}.html` }] : [];
   });
@@ -69,7 +75,8 @@ export function parseSinaMarketNews(response: unknown, now: number): MarketNewsI
     const { id, rich_text, create_time, docurl } = parsed.data;
     const publishAt = timeInBeijing(create_time, now);
     if (!publishAt) return [];
-    const heading = rich_text.match(/^[【〖]([^】〗]+)[】〗]/u)?.[1] ?? rich_text.split(/[。！？\n]/u)[0];
+    const cleaned = headline(rich_text);
+    const heading = cleaned.match(/^[【〖]([^】〗]+)[】〗]/u)?.[1] ?? cleaned.split(/[。！？\n]/u)[0];
     const title = heading.replace(/<[^>]*>/g, "").trim();
     if (!title || title.length > 140) return [];
     const summary = rich_text.match(/^[【〖][^】〗]+[】〗]/u)

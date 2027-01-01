@@ -6,6 +6,26 @@ const source = z.strictObject({
   availableOn: z.iso.date(),
 });
 
+export const operatingEvidenceFields = {
+  openingNoa: "期初经营资产",
+  netFinancialObligations: "净金融负债",
+  minorityInterest: "少数股东权益",
+  shares: "股数",
+  wacc: "WACC",
+  terminalGrowth: "永续增长率",
+  forecast: "经营预测",
+  quote: "市场价格",
+} as const;
+
+const evidence = z.strictObject({
+  field: z.enum(Object.keys(operatingEvidenceFields) as [keyof typeof operatingEvidenceFields]),
+  periodEnd: z.iso.date().optional(),
+  availableOn: z.iso.date(),
+  source: z.string().trim().min(1).max(160),
+  locator: z.string().trim().min(1).max(240),
+  edition: z.enum(["original", "restated", "assumption", "unverified"]),
+});
+
 export const operatingValuationSchema = z.strictObject({
   ticker: z.string().regex(/^[A-Z0-9][A-Z0-9.-]{0,19}$/),
   baseYear: z.number().int().min(1900).max(2100),
@@ -26,6 +46,7 @@ export const operatingValuationSchema = z.strictObject({
     closingNoa: amount,
   })).min(1).max(30),
   benchmarkPrice: amount.optional(),
+  evidence: z.array(evidence).max(24).optional(),
   quote: z.strictObject({
     price: z.number().min(1e-6).max(1e12),
     date: z.iso.date(),
@@ -48,6 +69,15 @@ export const operatingValuationSchema = z.strictObject({
   if (input.quote && input.quote.date > input.informationCutoff) {
     issue(["quote", "date"], "报价日晚于资料截止日");
   }
+  input.evidence?.forEach((item, index) => {
+    if (item.availableOn > input.informationCutoff) issue(["evidence", index, "availableOn"], "凭证可得日晚于资料截止日");
+    if (item.edition !== "assumption" && item.periodEnd && item.periodEnd > item.availableOn) {
+      issue(["evidence", index, "periodEnd"], "观察期末不能晚于凭证可得日");
+    }
+    if (item.field === "quote" && (!input.quote || item.periodEnd !== input.quote.date)) {
+      issue(["evidence", index, "periodEnd"], "行情凭证须与报价日一致");
+    }
+  });
   input.forecast.forEach((row, index) => {
     if (row.year !== input.baseYear + index + 1) {
       issue(["forecast", index, "year"], "预测年度须从基期次年起连续排列");
@@ -60,7 +90,7 @@ export type OperatingValuationInput = z.infer<typeof operatingValuationSchema>;
 export function calculateOperatingValuation(input: OperatingValuationInput) {
   const { wacc, terminalGrowth: g, openingNoa, netFinancialObligations, minorityInterest, shares } = input;
   const valuationDate = `${input.baseYear}-12-31`;
-  const retrospective = [input.openingSource, input.forecastSource]
+  const retrospective = [input.openingSource, input.forecastSource, ...input.evidence ?? []]
     .some((source) => source.availableOn > valuationDate);
 
   let priorNoa = openingNoa;
@@ -104,7 +134,8 @@ export function calculateOperatingValuation(input: OperatingValuationInput) {
   // Use a relative floor for roundoff with very large valuation components.
   const tolerance = Math.max(1e-8, Math.max(...operatingValues.map(Math.abs)) / shares * 1e-9);
   const equityValue = operatingValue - netFinancialObligations - minorityInterest;
-  const marketComparable = !!input.quote && input.quote.date === valuationDate && !retrospective;
+  const unverifiedEvidence = input.evidence?.some((item) => item.edition === "unverified") ?? false;
+  const marketComparable = !!input.quote && input.quote.date === valuationDate && !retrospective && !unverifiedEvidence;
   let impliedGrowth: number | null = null;
   if (input.quote && marketComparable && last.reoi !== 0) {
     const marketOperatingValue = input.quote.price * shares + netFinancialObligations + minorityInterest;
@@ -120,6 +151,8 @@ export function calculateOperatingValuation(input: OperatingValuationInput) {
     retrospective,
     rows,
     terminal: { year: last.year + 1, growth: g, afterTaxOperatingIncome: nextIncome, fcff: nextFcff, reoi: nextReoi,
+      impliedRoic: last.closingNoa > 0 ? nextIncome / last.closingNoa : null,
+      reinvestmentRate: nextIncome > 0 && last.closingNoa > 0 ? g * last.closingNoa / nextIncome : null,
       pvOperatingTerminal, operatingValueShare: operatingValue > 0 ? pvOperatingTerminal / operatingValue : null },
     bridge: { operatingValue, netFinancialObligations, minorityInterest, equityValue },
     prices,
