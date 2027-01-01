@@ -987,3 +987,25 @@
 .desk .matrix :is(td, th):first-child {
   font-size: 13px;
 }
+
+ .communityInput {margin-top:10px;font-size:13px}
+ .communityInput input{display:block;width:min(620px,100%);margin:8px 0;padding:6px 9px}
+ .opinions{border-block:1px solid var(--line);padding:12px 0;display:grid;gap:10px}
+ .opinions header{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px}
+ .opinions article{display:grid;gap:3px;padding:6px 10px;border-left:2px solid var(--line);scroll-margin-top:240px;font-size:14px;overflow-wrap:anywhere}
+ .opinions small{color:var(--text-secondary)}
+ .opinions a:hover{text-decoration:underline}
+
+ .ribbon button.openChart, .ribbon button.openChart:hover{
+  display:block;min-width:0;width:100%;padding:0;background:transparent;border:0;cursor:zoom-in;line-height:0;
+ }
+ .ribbon .chart svg{display:block;height:clamp(68px,6vw,96px);width:100%}
+ .chart small{font-variant-numeric:tabular-nums}
+ @media(max-width:1140px){
+  .ribbon .tools{gap:5px;flex-wrap:wrap;max-width:172px}
+  .ribbon .tools button{padding:3px 5px}
+ }
+ @media(max-width:780px){
+  .ribbon .tools{max-width:118px}
+  .ribbon .chart svg{height:57px}
+ }

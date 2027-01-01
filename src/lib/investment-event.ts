@@ -98,6 +98,9 @@ export function pickNotices(rows: Notice[], start: string, end: string) {
     .slice(0, 6);
 }
 export type EventResult = {
+  views:import("./public-viewpoints").Viewpoint[];
+  unmatched:boolean;
+  discussion:{comment:string;references:number[]}|null;
   facts: string[];
   notices: Notice[];
   check: string;

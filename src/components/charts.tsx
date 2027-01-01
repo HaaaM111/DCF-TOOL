@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { Segmented } from "antd";
-import { aggregatePriceBars, type PriceBar, type PricePeriod } from "@/lib/price-candles";
+import { movingAverage, aggregatePriceBars, type PriceBar, type PricePeriod } from "@/lib/price-candles";
 import { useTheme } from "@/app/providers";
 import { terminalPalette } from "@/lib/terminal-palette";
 import ReactECharts from "@/components/terminal-chart";
@@ -98,14 +98,34 @@ export function FcfBars({ rows }: { rows: { year: number; fcf: number; pvFcf: nu
 }
 
 /** Plot verified OHLC for each period and align effective targets to the last traded day. */
-export function TrendChart({ prices, valuation = [], currency = "当地币" }: {
+export function TrendChart({
+  prices,
+  valuation = [],
+  currency = "当地币",
+  initialPeriod = "day",
+  onPeriod,
+}: {
   prices: PriceBar[];
   valuation?: { date: string; targetPrice: number | null }[];
   currency?: string;
+  initialPeriod?: PricePeriod;
+  onPeriod?: (period: PricePeriod) => void;
 }) {
   const { mode } = useTheme();
   const palette = terminalPalette[mode];
-  const [period, setPeriod] = useState<PricePeriod>("day");
+  const [period, setPeriod] = useState<PricePeriod>(initialPeriod);
+  const host = useRef<HTMLDivElement>(null);
+  const [width, measure] = useState(780);
+  useEffect(() => {
+    if (!host.current) return;
+    const observer = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width;
+      if (w) measure(Math.round(w));
+    });
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+  const compact = width < 550;
   const bars = useMemo(() => aggregatePriceBars(prices, period), [prices, period]);
   const dates = bars.map(({ date }) => date);
   const periods = { day: "日 K", week: "周 K", month: "月 K" };
@@ -119,27 +139,100 @@ export function TrendChart({ prices, valuation = [], currency = "当地币" }: {
     return target;
   });
   const hasTargets = valData.some((value) => value !== null);
-  const showBars = period === "day" ? 120 : period === "week" ? 62 : bars.length;
-  const zoomStart = Math.max(0, 100 - showBars / Math.max(1, bars.length) * 100);
+  const showBars = Math.min(
+    period === "day" ? 115 : period === "week" ? 68 : 36,
+    Math.max(22, Math.floor((width - 60) / 9)),
+  );
+  const volumes = bars.some((b) => (b.volume ?? 0) > 0);
+  const averages = [5, 10, 20]
+    .filter((n) => bars.length >= n)
+    .map((n, i) => ({
+      name: "MA" + n,
+      type: "line",
+      showSymbol: false,
+      silent: true,
+      data: movingAverage(
+        bars.map((b) => b.close),
+        n,
+      ),
+      lineStyle: { width: 1.3 },
+      color: (mode === "dark" ? ["#f4cc72", "#81bafa", "#d795d7"] : ["#a1701e", "#3c72a1", "#96519a"])[i],
+    }));
+  const zoomStart = Math.max(0, 100 - (showBars / Math.max(1, bars.length)) * 100);
   const series = [
-    ...(hasCandles ? [{
-      name: periods[period], type: "candlestick", data: bars.map((bar) => bar.candle ?? "-"),
-      itemStyle: { color: palette.positive, color0: palette.negative, borderColor: palette.positive, borderColor0: palette.negative },
-    }] : []),
-    ...(hasCloseOnly ? [{
-      name: "仅收盘价", type: hasCandles ? "scatter" : "line",
-      data: bars.map((bar) => bar.candle ? null : bar.close),
-      showSymbol: hasCandles, symbolSize: 5, itemStyle: { color: palette.accent },
-    }] : []),
-    ...(hasTargets ? [{
-      name: "已发布目标价", type: "line", data: valData, step: "end", showSymbol: false,
-      lineStyle: { width: 2, color: palette.link, type: "dashed" }, itemStyle: { color: palette.link },
-    }] : []),
+    ...(hasCandles
+      ? [
+          {
+            name: periods[period],
+            type: "candlestick",
+            data: bars.map((bar) => bar.candle ?? "-"),
+            barMaxWidth: 15,
+            barWidth: "68%",
+            itemStyle: {
+              color: palette.panel,
+              color0: palette.negative,
+              borderColor: palette.positive,
+              borderColor0: palette.negative,
+            },
+          },
+        ]
+      : []),
+    ...(hasCloseOnly
+      ? [
+          {
+            name: "仅收盘价",
+            type: hasCandles ? "scatter" : "line",
+            data: bars.map((bar) => (bar.candle ? null : bar.close)),
+            showSymbol: hasCandles,
+            symbolSize: 5,
+            itemStyle: { color: palette.accent },
+          },
+        ]
+      : []),
+    ...averages,
+    ...(volumes
+      ? [
+          {
+            name: "成交量",
+            type: "bar",
+            xAxisIndex: 1,
+            yAxisIndex: 1,
+            barWidth: "68%",
+            barMaxWidth: 15,
+            data: bars.map((b, i) => ({
+              value: b.volume ?? null,
+              itemStyle: {
+                color:
+                  b.close >= (b.candle?.[0] ?? bars[i - 1]?.close ?? b.close)
+                    ? palette.positive
+                    : palette.negative,
+                opacity: 0.78,
+              },
+            })),
+          },
+        ]
+      : []),
+    ...(hasTargets
+      ? [
+          {
+            name: "已发布目标价",
+            type: "line",
+            data: valData,
+            step: "end",
+            showSymbol: false,
+            lineStyle: { width: 2, color: palette.link, type: "dashed" },
+            itemStyle: { color: palette.link },
+          },
+        ]
+      : []),
   ];
   const showPrice = (value: number) => value.toFixed(2);
   const option = {
+    axisPointer: { link: [{ xAxisIndex: "all" }] },
     tooltip: {
       trigger: "axis",
+      confine: true,
+      axisPointer: { type: "cross" },
       formatter: (items: { dataIndex: number }[]) => {
         const index = items[0]?.dataIndex;
         const bar = bars[index];
@@ -149,31 +242,113 @@ export function TrendChart({ prices, valuation = [], currency = "当地币" }: {
           ? `开 ${showPrice(bar.candle[0])}　高 ${showPrice(bar.candle[3])}　低 ${showPrice(bar.candle[2])}　收 ${showPrice(bar.close)}`
           : `收盘 ${showPrice(bar.close)}`;
         const targetPrice = valData[index];
-        return `${range}<br/>${values} ${currency}${targetPrice == null ? "" : `<br/>已发布目标价 ${showPrice(targetPrice)} ${currency}`}`;
+        const more = [
+          ...averages.map((m) => (m.data[index] != null ? m.name + " " + showPrice(m.data[index]!) : "")),
+          bar.volume == null ? "" : "成交量 " + bar.volume.toLocaleString("zh-CN"),
+        ]
+          .filter(Boolean)
+          .join("　");
+        return `${range}<br/>${values} ${currency}<br/>${more}${targetPrice == null ? "" : `<br/>已发布目标价 ${showPrice(targetPrice)} ${currency}`}`;
       },
     },
-    legend: { data: series.map(({ name }) => name), top: 0 },
-    grid: { left: 55, right: 25, top: 42, bottom: 58 },
-    xAxis: { type: "category", data: dates, axisLabel: { fontSize: 10, hideOverlap: true, formatter: (date: string) =>
-      period === "month" ? date.slice(0, 7) : date }, boundaryGap: true },
-    yAxis: { type: "value", name: `${currency}/股`, scale: true, axisLabel: { fontSize: 10 } },
+    legend: {
+      type: "scroll",
+      top: 0,
+      left: 4,
+      right: 4,
+      itemWidth: 14,
+      itemHeight: 9,
+      textStyle: { fontSize: 11 },
+      data: series.map(({ name }) => name),
+    },
+    grid: volumes
+      ? [
+          { left: 54, right: 14, top: 38, bottom: "35%" },
+          { left: 54, right: 14, top: "69%", bottom: 55 },
+        ]
+      : [{ left: 54, right: 14, top: 38, bottom: 55 }],
+    xAxis: Array.from({ length: volumes ? 2 : 1 }, (_, i) => ({
+      gridIndex: i,
+      type: "category",
+      data: dates,
+      axisTick: { show: false },
+      boundaryGap: true,
+      axisLabel: {
+        show: !volumes || i === 1,
+        hideOverlap: true,
+        fontSize: 10,
+        formatter: (d: string) => (period === "month" ? d.slice(0, 7) : d),
+      },
+    })),
+    yAxis: [
+      { type: "value", scale: true, splitNumber: 5, axisLabel: { fontSize: 10 }, boundaryGap: ["6%", "6%"] },
+      ...(volumes
+        ? [
+            {
+              type: "value",
+              gridIndex: 1,
+              min: 0,
+              splitNumber: 2,
+              axisLabel: {
+                fontSize: 10,
+                formatter: (v: number) =>
+                  v >= 1e8
+                    ? (v / 1e8).toFixed(1) + "亿"
+                    : v >= 10000
+                      ? Math.round(v / 10000) + "万"
+                      : String(v),
+              },
+            },
+          ]
+        : []),
+    ],
     dataZoom: [
-      { type: "inside", start: zoomStart, end: 100 },
-      { type: "slider", start: zoomStart, end: 100, height: 20, bottom: 10 },
+      {
+        type: "inside",
+        xAxisIndex: volumes ? [0, 1] : [0],
+        start: zoomStart,
+        end: 100,
+        minValueSpan: 5,
+        zoomOnMouseWheel: "ctrl",
+      },
+      {
+        type: "slider",
+        xAxisIndex: volumes ? [0, 1] : [0],
+        start: zoomStart,
+        end: 100,
+        minValueSpan: 5,
+        height: 17,
+        bottom: 6,
+        showDetail: false,
+      },
     ],
     series,
   };
 
-  return <>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Segmented<PricePeriod> aria-label="股价周期" value={period} onChange={setPeriod}
-        options={Object.entries(periods).map(([value, label]) => ({ value: value as PricePeriod, label }))} />
-      <span className="text-xs text-terminal-muted">
-        {hasCloseOnly ? "开高低缺失的区间仅显示收盘价" : "未复权 · 周/月以最后交易日收盘为准"}
-      </span>
+  return (
+    <div ref={host} style={{ minWidth: 0, width: "100%" }}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmented<PricePeriod>
+          aria-label="股价周期"
+          value={period}
+          onChange={(v) => {
+            setPeriod(v);
+            onPeriod?.(v);
+          }}
+          options={Object.entries(periods).map(([value, label]) => ({ value: value as PricePeriod, label }))}
+        />
+        <span className="text-xs text-terminal-muted">
+          {hasCloseOnly ? "开高低缺失的区间仅显示收盘价" : "未复权 · 周/月以最后交易日收盘为准"}
+        </span>
+      </div>
+      <ReactECharts
+        key={period + String(compact)}
+        notMerge
+        option={option}
+        style={{ height: compact ? 350 : Math.max(385, Math.min(550, width * 0.49)), marginTop: 8 }}
+      />
     </div>
-    <ReactECharts key={period} option={option} style={{ height: 340 }} />
-  </>;
+  );
 }
 
 /**

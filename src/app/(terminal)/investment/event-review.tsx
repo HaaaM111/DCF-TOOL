@@ -14,6 +14,7 @@ export function EventReview({
   ask: () => void;
   notices: () => void;
 }) {
+  const [post, setPost] = useState("");
   const [day, set] = useState("");
   const [busy, loading] = useState(false);
   const [result, show] = useState<EventResult>();
@@ -33,6 +34,7 @@ export function EventReview({
     .sort((a, b) => a.change - b.change)[0];
   async function review(d: string) {
     if (!d) return;
+    if (d !== date) setPost("");
     set(d);
     warn("");
     show(undefined);
@@ -43,7 +45,11 @@ export function EventReview({
       const res = await fetch("/api/investment/event", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ticker: stock.ticker, date: d }),
+        body: JSON.stringify({
+          ticker: stock.ticker,
+          date: d,
+          post: d === date && post.trim() ? post.trim() : undefined,
+        }),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(50000)]),
       });
       const data = await res.json();
@@ -73,6 +79,7 @@ export function EventReview({
           value={date ?? ""}
           onChange={(e) => {
             set(e.target.value);
+            setPost("");
             show(undefined);
             warn("");
           }}
@@ -91,7 +98,7 @@ export function EventReview({
           style={{ width: "auto" }}
           onClick={() => review(date)}
         >
-          {busy ? "正在核对行情和公告…" : "解读当天走势"}
+          {busy ? "正在核对行情、公告与讨论…" : "解读当天走势"}
         </button>
         {worst && (
           <button disabled={busy} onClick={() => review(worst.date)}>
@@ -99,6 +106,23 @@ export function EventReview({
           </button>
         )}
       </div>
+      <details className={s.communityInput}>
+        <summary>补充同花顺或雪球原帖</summary>
+        <input
+          type="url"
+          aria-label="观点原帖链接"
+          maxLength={500}
+          disabled={busy}
+          value={post}
+          placeholder="粘贴当天的公开原帖链接，再点「解读当天走势」"
+          onChange={(e) => {
+            setPost(e.target.value);
+            show(undefined);
+            warn("");
+          }}
+        />
+        <small>雪球支持公开个股原帖，同花顺支持近期公开投顾栏目中的原帖。</small>
+      </details>
       {error && <p role="alert">{error}</p>}
       {result && (
         <div className={s.review} aria-live="polite">
@@ -129,6 +153,52 @@ export function EventReview({
               <small>AI 分析服务暂时不可用，请稍后重试</small>
             </>
           )}
+          <section className={s.opinions}>
+            <header>
+              <h3>市场观点对照</h3>
+              <div>
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={"https://t.10jqka.com.cn/guba/" + stock.ticker.slice(0, 6) + "/"}
+                >
+                  同花顺 ↗
+                </a>
+                　
+                <a
+                  target="_blank"
+                  rel="noreferrer"
+                  href={"https://xueqiu.com/S/" + stock.ticker.slice(-2) + stock.ticker.slice(0, 6)}
+                >
+                  雪球 ↗
+                </a>
+              </div>
+            </header>
+            {result.unmatched && <p>未能核对原帖的日期、标的或正文，已跳过该链接。</p>}
+            {result.discussion && (
+              <p>
+                <strong>AI 对照　</strong>
+                {result.discussion.comment}{" "}
+                {result.discussion.references.map((n) => (
+                  <a key={n} href={"#opinion-" + n}>
+                    〔评{n}〕
+                  </a>
+                ))}
+              </p>
+            )}
+            {!result.views.length && <p>未找到当日可核对的公开观点。</p>}
+            {result.views.map((v, i) => (
+              <article key={v.url} id={"opinion-" + (i + 1)}>
+                <small>
+                  〔评{i + 1}〕 {v.scope} · {v.source}　{v.author}　{v.time.slice(11)}{" "}
+                  {v.time.slice(11) >= "15:00" ? "盘后" : v.time.slice(11) < "09:30" ? "盘前" : "盘中"}
+                </small>
+                <a href={v.url} target="_blank" rel="noreferrer">
+                  {v.excerpt} ↗
+                </a>
+              </article>
+            ))}
+          </section>
           <details open={!!result.notices.length}>
             <summary>近期公告（{result.notices.length}）</summary>
             {result.notices.map((a, i) => (

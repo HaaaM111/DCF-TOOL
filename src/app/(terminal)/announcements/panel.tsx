@@ -1,21 +1,9 @@
 "use client";
 
-/**
- * 公告中心 —— 公告采集与信号展示
- * ------------------------------------------------------------------
- * 工作流：选择标的 → 「查询公告」拉取候选（不入库）→ 勾选 → 「保存选中」正式入库
- *        已保存公告可勾选「删除选中」（关联信号级联删除）。
- * 预期差分析在「智能体」页完成；信号入库后在本页展示。
- */
-import { useEffect, useState, useCallback } from "react";
-import { Card, Select, Button, Space, Table, Tag, App, Typography, Empty } from "antd";
-import {
-  ReloadOutlined,
-  CloudDownloadOutlined,
-  SaveOutlined,
-  DeleteOutlined,
-  RobotOutlined,
-} from "@ant-design/icons";
+/** 自动展示所选公司公告，仅手动保存时解析 PDF。 */
+import { useEffect, useState, useCallback, useRef } from "react";
+import { Grid, Card, Select, Button, Space, Table, Tag, App, Typography, Empty } from "antd";
+import { ReloadOutlined, SaveOutlined, DeleteOutlined, RobotOutlined } from "@ant-design/icons";
 import { useRouter } from "next/navigation";
 import AppHeader from "@/components/app-header";
 import type { ColumnsType } from "antd/es/table";
@@ -108,10 +96,12 @@ const EXPECTATION_COLORS: Record<string, string> = {
   无法判断: "default",
 };
 
-const fmtTime = (s: string) => (s ? new Date(s).toLocaleString("zh-CN", { hour12: false }) : "-");
+const fmtTime = (s: string) =>
+  s ? new Date(s).toLocaleDateString("sv-SE", { timeZone: "Asia/Shanghai" }) : "—";
 
 export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; onAsk?: () => void }) {
   const router = useRouter();
+  const mobile = Grid.useBreakpoint().xs;
   const { message } = App.useApp();
 
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
@@ -142,15 +132,20 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
         const res = await fetch("/api/companies", { cache: "no-store" });
         const json = await res.json();
         setCompanies(json.companies ?? []);
+        setCompanyId((prev) => prev ?? json.companies?.[0]?.id);
       } catch {
         message.error("加载标的列表失败");
       }
     })();
   }, [message, stock]);
 
+  const savedRequest = useRef<AbortController | null>(null);
   const loadAnnouncements = useCallback(
     async (targetPage: number) => {
       if (!companyId) return;
+      savedRequest.current?.abort();
+      const req = new AbortController();
+      savedRequest.current = req;
       setLoading(true);
       try {
         const params = new URLSearchParams({
@@ -160,16 +155,18 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
           days: String(days),
         });
         if (category) params.set("category", category);
-        const res = await fetch(`/api/announcements?${params}`, { cache: "no-store" });
+        const res = await fetch(`/api/announcements?${params}`, { cache: "no-store", signal: req.signal });
+        if (!res.ok) throw Error();
         const json = await res.json();
+        if (req.signal.aborted) return;
         setItems(json.items ?? []);
         setTotal(json.total ?? 0);
         setPage(json.page ?? 1);
         setSelectedRowKeys([]);
       } catch {
-        message.error("加载公告列表失败");
+        if (!req.signal.aborted) message.error("加载公告列表失败");
       } finally {
-        setLoading(false);
+        if (!req.signal.aborted) setLoading(false);
       }
     },
     [companyId, category, days, pageSize, message],
@@ -177,40 +174,40 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
 
   useEffect(() => {
     if (companyId) loadAnnouncements(page);
+    return () => savedRequest.current?.abort();
   }, [companyId, category, days, pageSize, page, loadAnnouncements]);
 
-  /** 拉取候选公告（不入库） */
-  const handleFetch = async () => {
-    if (!companyId) {
-      message.warning("请先选择标的");
-      return;
-    }
+  const [revision, refresh] = useState(0);
+  const [feedError, fail] = useState(false);
+  useEffect(() => {
+    setCandidates([]);
+    setCandidateKeys([]);
+    fail(false);
+    if (!companyId) return;
+    const request = new AbortController();
     setFetchLoading(true);
-    try {
-      const res = await fetch(`/api/announcements/${companyId}/sync?days=${days}`, {
-        method: "POST",
-        cache: "no-store",
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        message.error(json.error ?? "拉取失败");
-        return;
+    void (async () => {
+      try {
+        const res = await fetch(
+          "/api/announcements/" + encodeURIComponent(companyId) + "/sync?days=" + days,
+          {
+            method: "POST",
+            cache: "no-store",
+            signal: AbortSignal.any([request.signal, AbortSignal.timeout(24000)]),
+          },
+        );
+        if (!res.ok) throw Error();
+        const result: FetchResult = await res.json();
+        if (!request.signal.aborted) setCandidates(result.candidates);
+      } catch {
+        if (!request.signal.aborted) fail(true);
+      } finally {
+        if (!request.signal.aborted) setFetchLoading(false);
       }
-      const result = json as FetchResult;
-      setCandidates(result.candidates ?? []);
-      setCandidateKeys([]);
-      if (result.candidates.length) {
-        message.success("找到 " + result.fetched + " 条公告");
-      } else {
-        message.info("该时间段内没有新公告");
-      }
-    } catch {
-      message.error("拉取请求失败，请稍后重试");
-    } finally {
-      setFetchLoading(false);
-    }
-  };
-
+    })();
+    return () => request.abort();
+  }, [companyId, days, revision]);
+  const visible = candidates.filter((c) => !category || category === c.category);
   /** 保存选中的候选公告（正式入库） */
   const handleStore = async () => {
     if (!companyId || !candidateKeys.length) {
@@ -230,9 +227,6 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
         return;
       }
       const result = json as StoreResult;
-      // 移除已存储的候选
-      const storedSet = new Set(candidateKeys.map((k) => String(k)));
-      setCandidates((prev) => prev.filter((c) => !storedSet.has(c.code)));
       setCandidateKeys([]);
       message.success(
         `已存储 ${result.stored} 条，跳过 ${result.skipped} 条（已存在/无正文）` +
@@ -244,17 +238,6 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
     } finally {
       setStoreLoading(false);
     }
-  };
-
-  /** 丢弃选中的候选（不入库） */
-  const handleDiscard = () => {
-    if (!candidateKeys.length) {
-      setCandidates([]);
-      return;
-    }
-    const dropSet = new Set(candidateKeys.map((k) => String(k)));
-    setCandidates((prev) => prev.filter((c) => !dropSet.has(c.code)));
-    setCandidateKeys([]);
   };
 
   /** 删除已入库的选中公告（关联信号级联删除） */
@@ -288,25 +271,37 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
   /** 候选表格列 */
   const candidateColumns: ColumnsType<CandidateItem> = [
     {
-      title: "发布时间",
+      title: "公告日期",
       dataIndex: "publishAt",
-      width: 150,
+      width: 130,
+      responsive: ["sm"],
       render: (v: string) => <span className="font-mono text-terminal-muted">{fmtTime(v)}</span>,
     },
     {
       title: "公告标题",
       dataIndex: "title",
-      width: 420,
       render: (v: string, r) => (
-        <a href={r.pdfUrl} target="_blank" rel="noreferrer" className="text-terminal-link">
-          {v}
-        </a>
+        <div style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>
+          {mobile && (
+            <small style={{ display: "block", color: "var(--text-secondary)" }}>
+              {fmtTime(r.publishAt)}　{r.category}
+            </small>
+          )}
+          {r.pdfUrl ? (
+            <a href={r.pdfUrl} target="_blank" rel="noreferrer" className="text-terminal-link">
+              {v} ↗
+            </a>
+          ) : (
+            v
+          )}
+        </div>
       ),
     },
     {
       title: "分类",
       dataIndex: "category",
       width: 100,
+      responsive: ["sm"],
       render: (v: string) => <Tag color={CATEGORY_COLORS[v] ?? "default"}>{v}</Tag>,
     },
   ];
@@ -314,7 +309,7 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
   /** 已入库表格列 */
   const savedColumns: ColumnsType<AnnouncementItem> = [
     {
-      title: "发布时间",
+      title: "公告日期",
       dataIndex: "publishAt",
       width: 150,
       render: (v: string) => <span className="text-terminal-muted">{fmtTime(v)}</span>,
@@ -487,11 +482,12 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
             )}
             <Select
               allowClear
-              placeholder="公告分类（全部）"
+              placeholder="全部分类"
               style={{ width: 150 }}
               value={category}
               onChange={(v) => {
                 setCategory(v);
+                setCandidateKeys([]);
                 setPage(1);
               }}
               options={CATEGORIES.map((c) => ({ value: c, label: c }))}
@@ -510,24 +506,23 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
               ]}
             />
             <Button
-              type="primary"
-              icon={<CloudDownloadOutlined />}
+              icon={<ReloadOutlined />}
               loading={fetchLoading}
-              onClick={handleFetch}
+              onClick={() => {
+                refresh((v) => v + 1);
+                void loadAnnouncements(1);
+              }}
             >
-              查询公告
+              刷新
             </Button>
             {onAsk && <Button onClick={onAsk}>个股问答 →</Button>}
-            <Button icon={<ReloadOutlined />} onClick={() => loadAnnouncements(1)}>
-              刷新列表
-            </Button>
           </Space>
         </Card>
 
-        {candidates.length > 0 && (
+        {companyId && (
           <Card
             className="mb-4"
-            title={`最新公告（${candidates.length} 条）`}
+            title={`最新公告（${visible.length} 条）`}
             extra={
               <Space>
                 <Button
@@ -539,19 +534,25 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
                 >
                   保存选中（{candidateKeys.length}）
                 </Button>
-                <Button icon={<DeleteOutlined />} disabled={!candidateKeys.length} onClick={handleDiscard}>
-                  丢弃选中
-                </Button>
               </Space>
             }
           >
             <Table
+              key={[companyId, days, category].join(":")}
               rowKey="code"
               size="small"
               columns={candidateColumns}
-              dataSource={candidates}
-              pagination={false}
-              scroll={{ x: 700 }}
+              dataSource={visible}
+              loading={fetchLoading}
+              locale={{
+                emptyText: fetchLoading
+                  ? "正在获取公告…"
+                  : feedError
+                    ? "最新公告暂不可用，请稍后刷新"
+                    : "当前条件下暂无公告",
+              }}
+              pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+              tableLayout="fixed"
               rowSelection={{
                 selectedRowKeys: candidateKeys,
                 onChange: setCandidateKeys,
@@ -560,50 +561,52 @@ export default function StockNotices({ stock, onAsk }: { stock?: CompanyOption; 
           </Card>
         )}
 
-        <Card
-          title={`已保存公告（${total} 条）`}
-          extra={
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              loading={deleteLoading}
-              disabled={!selectedRowKeys.length}
-              onClick={handleDelete}
-            >
-              删除选中（{selectedRowKeys.length}）
-            </Button>
-          }
-        >
-          {items.length === 0 && !loading ? (
-            <Empty description="暂未保存公告，点击「查询公告」查看原文。" />
-          ) : (
-            <Table
-              rowKey="id"
-              columns={savedColumns}
-              dataSource={items}
-              loading={loading}
-              expandable={{ expandedRowRender: expandableRender }}
-              scroll={{ x: 900 }}
-              size="middle"
-              className="fin-table"
-              rowSelection={{
-                selectedRowKeys,
-                onChange: setSelectedRowKeys,
-              }}
-              pagination={{
-                current: page,
-                pageSize,
-                total,
-                showSizeChanger: true,
-                showTotal: (t) => `共 ${t} 条`,
-                onChange: (p, ps) => {
-                  setPage(p);
-                  setPageSize(ps);
-                },
-              }}
-            />
-          )}
-        </Card>
+        {(total > 0 || items.length > 0) && (
+          <Card
+            title={`已保存公告（${total} 条）`}
+            extra={
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleteLoading}
+                disabled={!selectedRowKeys.length}
+                onClick={handleDelete}
+              >
+                删除选中（{selectedRowKeys.length}）
+              </Button>
+            }
+          >
+            {items.length === 0 && !loading ? (
+              <Empty description="暂无已保存的公告。" />
+            ) : (
+              <Table
+                rowKey="id"
+                columns={savedColumns}
+                dataSource={items}
+                loading={loading}
+                expandable={{ expandedRowRender: expandableRender }}
+                scroll={{ x: 900 }}
+                size="middle"
+                className="fin-table"
+                rowSelection={{
+                  selectedRowKeys,
+                  onChange: setSelectedRowKeys,
+                }}
+                pagination={{
+                  current: page,
+                  pageSize,
+                  total,
+                  showSizeChanger: true,
+                  showTotal: (t) => `共 ${t} 条`,
+                  onChange: (p, ps) => {
+                    setPage(p);
+                    setPageSize(ps);
+                  },
+                }}
+              />
+            )}
+          </Card>
+        )}
       </div>
     </div>
   );

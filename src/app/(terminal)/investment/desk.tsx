@@ -760,7 +760,7 @@ export default function InvestmentDesk({
   return (
     <div ref={top} className={"terminal-page " + s.surface} aria-busy={waiting}>
       <StockRibbon
-        key={ticker}
+        key={'quote:'+ticker}
         ticker={ticker}
         stock={stock}
         quote={quote}
@@ -860,9 +860,9 @@ export default function InvestmentDesk({
       {(tab === 15 || tab === 16) &&
         (stock ? (
           tab === 15 ? (
-            <Notices key={ticker} stock={stock} onAsk={() => go(16)} />
+            <Notices key={'notices:'+ticker} stock={stock} onAsk={() => go(16)} />
           ) : (
-            <Agent key={ticker} stock={stock} />
+            <Agent key={'agent:'+ticker} stock={stock} />
           )
         ) : (
           <Link href="/valuation/new">请先添加研究标的 →</Link>
