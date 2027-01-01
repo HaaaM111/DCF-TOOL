@@ -4,7 +4,8 @@ import { useState, useEffect, useRef } from "react";
 import TerminalChart from "@/components/terminal-chart";
 import { markBook, replay, type Stock, type Position } from "@/lib/investment";
 import type { readBook } from "@/lib/investment-store";
-import { quality, type Report, type ResearchInput } from "@/lib/investment-analytics";
+import { QualityBreakdown, useIndustryScores } from "./quality-breakdown";
+import { stockRatios, type Report, type ResearchInput } from "@/lib/investment-analytics";
 import type { Review } from "@/lib/thesis-review";
 import s from "./desk.module.css";
 import { ExecutionReport } from "./execution-report";
@@ -97,17 +98,29 @@ function Screen({ data, go }: Props) {
   const [limit, setLimit] = useState("");
   const [cash, setCash] = useState(false);
   const [search, setSearch] = useState("");
-  const rows = data.companies
-    .map(quality)
+  const { scores, retry } = useIndustryScores(data.companies.map((c) => c.ticker));
+  const all = data.companies.map((c) => {
+    const r = scores[c.ticker];
+    return {
+      ...stockRatios(c),
+      annualRoe: r?.annualRoe,
+      industry: r?.industry || c.industry,
+      score: r?.score ?? null,
+      assessment: r,
+    };
+  });
+  const rows = all
     .filter(
-      ({ c, pe, score, fcf }) =>
+      ({ c, pe, score, fcf, industry }) =>
         (!search || (c.name + c.ticker).toLowerCase().includes(search.trim().toLowerCase())) &&
-        (!sector || c.industry === sector) &&
+        (!sector || industry === sector) &&
         (!minimum || (score !== null && score >= Number(minimum))) &&
         (!limit || (pe !== null && pe <= Number(limit))) &&
         (!cash || (fcf !== null && fcf > 0)),
     )
-    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.roe ?? -Infinity) - (a.roe ?? -Infinity));
+    .sort(
+      (a, b) => (b.score ?? -1) - (a.score ?? -1) || (b.annualRoe ?? -Infinity) - (a.annualRoe ?? -Infinity),
+    );
   const selectedScore = rows.find((row) => row.c.ticker === explained);
   return (
     <section className={s.panel}>
@@ -117,45 +130,29 @@ function Screen({ data, go }: Props) {
           符合 {rows.length} / {data.companies.length} 家　按质量分、ROE 排序
         </small>
       </header>
-      <details
-        className={s.scoring}
-        open={!!selectedScore}
-        onToggle={(e) => {
-          if (!e.currentTarget.open) explain("");
-        }}
-      >
-        <summary>
-          质量分怎么算？每项 25 分，满分 100 分
-          {selectedScore && " · " + selectedScore.c.name + " " + selectedScore.score + " 分"}
-        </summary>
-        <div>
-          {["净资产收益率 ≥ 12%", "净利率 ≥ 8%", "经营现金流净额 ≥ 正净利润", "有息负债 / 净资产 ≤ 60%"].map(
-            (name, i) => (
-              <div key={name}>
-                {name}
-                {selectedScore && (
-                  <strong>
-                    {
-                      [
-                        pct(selectedScore.roe),
-                        pct(selectedScore.margin),
-                        selectedScore.conversion === null
-                          ? "净利润非正"
-                          : num(selectedScore.conversion) + " 倍",
-                        pct(selectedScore.leverage),
-                      ][i]
-                    }{" "}
-                    · {selectedScore.checks[i] ? "+25 分" : "0 分"}
-                  </strong>
-                )}
-              </div>
-            ),
-          )}
-        </div>
+      <details className={s.scoring}>
+        <summary>质量分怎么算？</summary>
         <p>
-          使用已保存财报，净资产按期末值计算。金融企业、缺少关键数据或净利润、经营现金流净额为零时不评分。市盈率和市净率不参与打分。
+          同一细分行业、同一财年内比较，50
+          分表示接近同行中游。单击分数可看每项贡献。市盈率与市净率单列，不参与打分。
+        </p>
+        <p>
+          一般企业看盈利能力 45%、现金盈利质量 20%、盈利稳定性 15%、有息负债 10% 和收入增长
+          10%。先看投入资本能赚多少，再看利润能否转化为现金、能否持续。收入增长只占一成，避免短期扩张主导评分。
+        </p>
+        <p>银行单独看不良贷款、拨备和资本，非银金融侧重盈利及其稳定性。权重为研究设定，未经历史回测优化。</p>
+        <p>
+          优先使用最近已披露的完整年报，行业覆盖不足六成时使用上一财年。质量分使用同年公开财报，估值倍数和现金流筛选使用自选库已保存的财务数据。
         </p>
       </details>
+      {Object.values(scores).some((r) => r === null) && <button onClick={retry}>重新读取同行数据</button>}
+      {selectedScore?.assessment && (
+        <QualityBreakdown
+          name={selectedScore.c.name}
+          result={selectedScore.assessment}
+          history={() => go(17, selectedScore.c.ticker)}
+        />
+      )}
       <div className={s.inputs}>
         <label>
           标的
@@ -165,7 +162,7 @@ function Screen({ data, go }: Props) {
           行业
           <select value={sector} onChange={(e) => setSector(e.target.value)}>
             <option value="">全部行业</option>
-            {[...new Set(data.companies.map((c) => c.industry).filter(Boolean))].map((x) => (
+            {[...new Set(all.map((c) => c.industry).filter(Boolean))].map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
@@ -174,7 +171,7 @@ function Screen({ data, go }: Props) {
           最低质量分
           <select value={minimum} onChange={(e) => setMinimum(e.target.value)}>
             <option value="">不限</option>
-            {[25, 50, 75, 100].map((n) => (
+            {[40, 50, 60, 70, 80, 90].map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
@@ -205,8 +202,8 @@ function Screen({ data, go }: Props) {
                 "公司",
                 "行业",
                 "质量分",
-                "ROE",
-                "净利率",
+                "加权 ROE",
+                "销售净利率",
                 "经营现金 / 净利",
                 "有息债 / 权益",
                 "PE",
@@ -219,25 +216,40 @@ function Screen({ data, go }: Props) {
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ c, pe, pb, roe, margin, conversion, leverage, score, fcf, reason }) => (
+            {rows.map(({ c, pe, pb, industry, conversion, leverage, score, fcf, assessment }) => (
               <tr key={c.ticker}>
                 <td>
                   <Link href={"/company/" + c.ticker}>{c.name}</Link>
                   <small>{c.ticker}</small>
                 </td>
-                <td>{c.industry || "未分类"}</td>
+                <td title={industry}>{industry.split("-").at(-1) || "未分类"}</td>
                 <td>
-                  {reason || (
+                  {score === null ? (
+                    !/\.S[HZ]$/.test(c.ticker) ? (
+                      "暂不支持"
+                    ) : assessment === undefined ? (
+                      "计算中…"
+                    ) : (
+                      assessment?.reason || "暂不可用"
+                    )
+                  ) : (
                     <button
                       aria-label={c.name + "评分明细"}
-                      onClick={() => explain(c.ticker === explained ? "" : c.ticker)}
+                      aria-expanded={explained === c.ticker}
+                      onClick={() => {
+                        explain(c.ticker === explained ? "" : c.ticker);
+                        if (c.ticker !== explained)
+                          requestAnimationFrame(() =>
+                            document.getElementById("fund-quality")?.scrollIntoView({ block: "nearest" }),
+                          );
+                      }}
                     >
-                      {score} 分 ⓘ
+                      {score.toFixed(1)} 分 ⓘ
                     </button>
                   )}
                 </td>
-                <td>{pct(roe)}</td>
-                <td>{pct(margin)}</td>
+                <td>{assessment?.annualRoe != null ? assessment.annualRoe.toFixed(2) + "%" : "—"}</td>
+                <td>{assessment?.annualMargin != null ? assessment.annualMargin.toFixed(2) + "%" : "—"}</td>
                 <td>{num(conversion)}</td>
                 <td>{pct(leverage)}</td>
                 <td>{num(pe)}</td>

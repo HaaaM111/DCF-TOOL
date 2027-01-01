@@ -4,8 +4,6 @@ import { compareMoves, marketSignals } from "../src/lib/investment-event";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { marketMove, pickNotices, describeMove } from "../src/lib/investment-event";
-import { quality } from "../src/lib/investment-analytics";
-import type { Stock } from "../src/lib/investment";
 const days = [1, 2, 3, 4, 5, 8, 9].map((i) => ({
   date: "2026-06-0" + i,
   volume: i === 8 ? 200 : 100,
@@ -43,18 +41,6 @@ test("only linked exchange disclosures in event window are displayed", () => {
   assert.equal(notices.length, 2);
   assert.equal(notices[0].url, "https://static.cninfo.com.cn/a.pdf");
   assert.equal(notices[1].url, "");
-});
-test("screening explains exactly the points used to rank", () => {
-  const c = {
-    industry: "制造业",
-    financials: { profit: 12, sales: 150, book: 100, cfo: 12, capex: 5, debt: 60, shares: 1 },
-  } as Stock;
-  const pass = quality(c);
-  assert.equal(pass.score, 100);
-  const miss = quality({ ...c, financials: { ...c.financials!, cfo: 11, debt: 61 } });
-  assert.deepEqual(miss.checks, [true, true, false, false]);
-  assert.equal(miss.score, 50);
-  assert.equal(quality({ ...c, industry: "银行" }).score, null);
 });
 
 test("peer median excludes non-trading peers and requires two matches", () => {

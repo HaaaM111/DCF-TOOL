@@ -57,6 +57,7 @@ async function profiles(field: "SECUCODE" | "BOARD_NAME_LEVEL", value: string) {
   return rows;
 }
 
+export function industryMembers(board:string){return profiles("BOARD_NAME_LEVEL",board)}
 export async function businessProfile(ticker: string) {
   return (await profiles("SECUCODE", ticker.toUpperCase()))[0] ?? null;
 }

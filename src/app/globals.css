@@ -3671,3 +3671,19 @@ button:not(:disabled):focus-visible,
   .terminal-watchlist .ant-table-expanded-row,.terminal-watchlist .ant-table-expanded-row>td {display:block;width:100%;max-width:100%}
   .terminal-watchlist .ant-table-expanded-row-fixed {width:100%!important;margin:0!important;padding:4px!important}
 }
+.valuation-dashboard .review-flag{
+ display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+ padding:2px 8px;border:1px solid color-mix(in srgb,var(--brick) 34%,var(--line));border-radius:5px;
+ color:color-mix(in srgb,var(--brick) 60%,var(--ink));background:color-mix(in srgb,var(--brick) 7%,var(--paper));
+ line-height:1.5;font:500 12px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei UI",sans-serif;cursor:help;
+ transition:background-color .16s,border-color .16s;
+}
+.review-flag i{width:6px;height:6px;border-radius:50%;background:var(--brick)}
+.valuation-dashboard :is(tr:hover .review-flag,.review-flag:hover,.review-flag:focus-visible,.review-flag[aria-expanded=true]){
+ background:color-mix(in srgb,var(--brick) 14%,var(--paper));border-color:var(--brick)
+}
+.valuation-dashboard .review-flag:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+ .valuation-dashboard :is(tr:hover .review-flag,.review-flag:focus-visible,.review-flag:hover) i{animation:review-mark .86s ease-out 1}
+ @keyframes review-mark{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--brick) 44%,transparent)}100%{box-shadow:0 0 0 5px transparent}}
+}

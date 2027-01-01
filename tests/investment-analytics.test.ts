@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { quality, performance, researchInput, backtest, correlations } from "../src/lib/investment-analytics";
+import { stockRatios, performance, researchInput, backtest, correlations } from "../src/lib/investment-analytics";
 import { replay, type Entry, type Stock } from "../src/lib/investment";
 import { parseReview } from "../src/lib/thesis-review";
 import { parseMarketNews } from "../src/lib/market-news";
@@ -30,13 +30,12 @@ const q = {
   strategy: "hold" as const,
   feeBps: 10,
 };
-test("quality factors use comparable units and skip inapplicable sectors", () => {
-  const x = quality(stock);
-  assert.equal(x.score, 100);
+test("saved company ratios remain separate from sector quality scores", () => {
+  const x = stockRatios(stock);
+  assert.equal(x.roe, 0.2);
   assert.equal(x.fcf, 0.2);
   assert.equal(x.pe, 5);
-  assert.equal(quality({ ...stock, industry: "银行" }).score, null);
-  assert.equal(quality({ ...stock, financials: undefined }).score, null);
+  assert.equal(stockRatios({...stock,financials:undefined}).pe,null);
 });
 test("server schema rejects duplicate names and invalid dates", () => {
   assert.equal(researchInput.safeParse({ ...q, tickers: [ticker, ticker] }).success, false);

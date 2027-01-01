@@ -29,6 +29,12 @@ import { useWorkspace } from "@/app/providers";
 import type { ColumnsType, ColumnType } from "antd/es/table";
 import type { PrimaryValuation } from "@/lib/primary-valuation";
 
+function ReviewFlag({reason}:{reason:string}){
+  return <Tooltip title={reason} trigger={["hover","focus","click"]}>
+    <button type="button" className="review-flag" aria-label={"待核验 · "+reason}><i aria-hidden="true"/>待核验</button>
+  </Tooltip>;
+}
+
 /** 标的类型（与 API 返回一致） */
 interface Company {
   id: string;
@@ -240,7 +246,7 @@ export default function DashboardPage() {
       width: 124,
       render: (_: number | null, r) => {
         const primary = r.primaryValuation;
-        if (primary.kind === "unavailable") return <Tooltip title={primary.reason}><Tag color="orange">待核验</Tag></Tooltip>;
+        if (primary.kind === "unavailable") return <ReviewFlag reason={primary.reason}/>;
         if (primary.kind === "legacy") return <Tooltip title={primary.reason}>
           <span className="whitespace-nowrap"><span className="font-mono">¥{fmt(primary.price, 2)}</span> <span className="text-[10px] text-terminal-muted">简化参考</span></span>
         </Tooltip>;
@@ -603,7 +609,7 @@ export default function DashboardPage() {
             <dl className="snapshot-grid">
               <dt>最新市价</dt><dd>{marketQuotePrice(selectedQuote?.price ?? selected.currentPrice, selected.ticker)}
                 <div className="text-[10px] text-terminal-muted">{marketQuoteCaption(selectedQuote, quoteFailed)}</div></dd>
-              <dt>主估值</dt><dd>{selected.primaryValuation.kind === "unavailable" ? "待核验" : `${fmt(selected.primaryValuation.price, 2)} ${selected.primaryValuation.kind === "operating" ? selected.primaryValuation.publication.currency : "元"}/股`}</dd>
+              <dt>主估值</dt><dd>{selected.primaryValuation.kind === "unavailable" ? <ReviewFlag reason={selected.primaryValuation.reason}/> : `${fmt(selected.primaryValuation.price, 2)} ${selected.primaryValuation.kind === "operating" ? selected.primaryValuation.publication.currency : "元"}/股`}</dd>
               <dt>估值日涨跌空间</dt><dd className={selected.upside === null || selected.upside === 0 ? undefined : selected.upside > 0 ? "txt-pos" : "txt-neg"}>{selected.upside === null ? "—" : fmtPct(selected.upside)}</dd>
               <dt>{selectedQuote ? "估算市值" : "估值时市值"}</dt><dd>{fmt(selectedMarketCap ?? selected.marketCap)} 亿</dd>
               <dt>净现金</dt><dd>{fmt(selected.netCash)} 亿</dd>

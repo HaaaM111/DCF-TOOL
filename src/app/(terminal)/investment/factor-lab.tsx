@@ -26,7 +26,7 @@ function Filings({ data, today, names }: { data: HistoryResult; today: string; n
   return (
     <section className={s.panel}>
       <header>
-        <h2>历史财报</h2>
+        <h2>多公司财报对照</h2>
         <label>
           截至日（含当日）
           <input type="date" value={asOf} max={today} onChange={(e) => setDate(e.target.value)} />
@@ -331,7 +331,7 @@ export function FactorLab({ companies, today }: { companies: Stock[]; today: str
         <header>
           <h2>因子研究</h2>
           <div className={s.selection}>
-            {["历史财报", "因子回测"].map((label, i) => (
+            {["财报对照", "因子回测"].map((label, i) => (
               <button
                 key={label}
                 className={s.member}

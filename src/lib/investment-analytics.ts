@@ -65,7 +65,7 @@ export const researchInput = z.discriminatedUnion("mode", [
 ]);
 export type ResearchInput = z.infer<typeof researchInput>;
 export type Backtest = Extract<ResearchInput, { mode: "backtest" }>;
-export function quality(c: Stock) {
+export function stockRatios(c: Stock) {
   const f = c.financials;
   const cap = f && c.price && f.shares > 0 ? c.price * f.shares : null;
   const pe = f && cap && f.profit > 0 ? cap / f.profit : null;
@@ -75,14 +75,7 @@ export function quality(c: Stock) {
   const conversion = f && f.profit > 0 ? f.cfo / f.profit : null;
   const leverage = f && f.book > 0 && f.debt >= 0 ? f.debt / f.book : null;
   const fcf = f && cap && f.capex >= 0 && f.cfo !== 0 ? (f.cfo - f.capex) / cap : null;
-  const reason = /银行|证券|保险|金融|信托|券商/.test(c.industry)
-    ? "金融业不适用"
-    : !f || !f.cfo || !f.profit || roe === null || margin === null || leverage === null
-      ? "财务字段不全"
-      : "";
-  const checks = [roe !== null && roe >= 0.12, margin !== null && margin >= 0.08, conversion !== null && conversion >= 1, leverage !== null && leverage <= 0.6];
-  const score = reason ? null : 25 * checks.filter(Boolean).length;
-  return { c, pe, pb, roe, margin, conversion, leverage, fcf, score, reason, checks };
+  return { c, pe, pb, roe, margin, conversion, leverage, fcf };
 }
 export type Bar = {
   date: string;

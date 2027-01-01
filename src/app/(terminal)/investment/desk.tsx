@@ -16,6 +16,7 @@ import type { Brief } from "@/lib/investment-sizing";
 import { ForecastPanel } from "./forecast";
 import { MonitorPanel } from "./monitor";
 import { CommitteePanel } from "./committee";
+import {FinancialHistory} from "./financial-history";
 import { FactorLab } from "./factor-lab";
 import { AllocationPanel, OrderFields, type Draft } from "./allocation";
 import Link from "next/link";
@@ -932,7 +933,8 @@ export default function InvestmentDesk({
               请先选择已建档的沪深 A 股。<Link href="/valuation/new">新增估值 →</Link>
             </section>
           ))}
-        {tab === 9 && <FactorLab key={refresh} companies={companies} today={today} />}
+        {tab===17&&(stock&&/\.S[HZ]$/.test(ticker)?<FinancialHistory key={ticker+":"+refresh} stock={stock} today={today}/>:<p>请先选择沪深上市公司。</p>)}
+{tab === 9 && <FactorLab key={refresh} companies={companies} today={today} />}
         {tab === 8 && (
           <AllocationPanel
             key={refresh + ":" + version}
