@@ -4,6 +4,23 @@
 
 ---
 
+## 2027-01-01 — 合并 PR #9 后补齐 CODEOWNERS、环境变量模板与事件接口守卫
+
+- **类型**：`chore` / `security` / `fix`
+- **变更内容**：
+  - 按团队权限调整将 `@18321771590` 加入 `.github/CODEOWNERS`（与 `@HaaaM111`、`@Leez-Xa` 共同承担 Code Owner 评审权限），并在 GitHub 仓库移除 `wanwanyan252-alt` 写入协作者权限。
+  - 在 `.env.example` 补齐 `INVESTMENT_MONITOR_ENABLED=false` 说明，与 `src/instrumentation.ts` 及 Windows 发布脚本保持配置项一致。
+  - 为 `src/app/api/investment/event/route.ts` 补齐显式 `owner` 登录态空值守卫并复用同一 `owner` 变量，与其他 `/api/investment/*` 路由保持一致。
+- **涉及文件**：`.github/CODEOWNERS`、`.env.example`、`src/app/api/investment/event/route.ts`、`changes.md`
+- **验证情况**：
+  - `npm run db:generate`：通过（用户库与基准库 Prisma Client 均生成成功）
+  - `npm run build`：通过（Webpack 生产构建与 TypeScript 检查均通过，27 个页面/路由产物正常）
+  - `npx tsc --noEmit`：通过（0 错误）
+  - `npm run lint`：通过（0 错误）
+  - `npm test`：通过（203/203 用例全部通过）
+
+---
+
 ## 2027-01-01 — 上海投资工作台与主分支安全更新合并
 
 - **类型**　`feat` / `fix` / `security` / `perf`

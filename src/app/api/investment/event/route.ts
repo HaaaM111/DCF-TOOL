@@ -110,6 +110,8 @@ async function reviewComments(owner:string,facts: string[], views: Viewpoint[], 
 export async function POST(req: NextRequest) {
   const guard = await guardRequest(req);
   if (guard) return guard;
+  const owner = principal(req);
+  if (!owner) return jsonError("需要登录", 401);
   const parsed = input.safeParse(await req.json().catch(() => null));
   if (!parsed.success)
     return jsonError(
@@ -123,7 +125,7 @@ export async function POST(req: NextRequest) {
   if (!/\.S[HZ]$/.test(ticker) || date > end || Date.parse(end) - Date.parse(date) > 731 * 86400000)
     return jsonError("请选择近两年的沪深 A 股交易日", 422);
   const company = await prisma.company.findFirst({
-    where: { ...ownerScope(principal(req)), ticker },
+    where: { ...ownerScope(owner), ticker },
     select: { id: true, name: true, ticker: true, industry: true },
   });
   if (!company) return jsonError("标的不存在", 404);
@@ -198,8 +200,8 @@ export async function POST(req: NextRequest) {
     date,
   );
   const [analysis, discussion] = await Promise.all([
-    discuss(principal(req),company.name, signals, date, notices, req.signal).catch(() => null),
-    reviewComments(principal(req),signals, views, req.signal).catch(() => null),
+    discuss(owner, company.name, signals, date, notices, req.signal).catch(() => null),
+    reviewComments(owner, signals, views, req.signal).catch(() => null),
   ]);
   return jsonOk({
     facts,
