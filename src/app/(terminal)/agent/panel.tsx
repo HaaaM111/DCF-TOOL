@@ -13,13 +13,14 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { Select, Button, Tag, App, Alert, Modal, Form, Input, Typography } from "antd";
 import { SendOutlined, SettingOutlined, PlusOutlined, MenuOutlined } from "@ant-design/icons";
 import { readAgentReply } from "@/lib/agent/read-reply";
+import { AGENT_MODES, AGENT_MODE_META, type AgentMode } from "@/lib/agent/modes";
 import styles from "./agent.module.css";
 
 const { Paragraph } = Typography;
 
 /** 历史为空时的默认欢迎语 */
 const DEFAULT_WELCOME =
-  "你好，我是估值研究智能体。选择标的后可审视假设、运行DCF、相对估值、蒙特卡洛和敏感性分析。所有计算由后端工具执行。";
+  "你好，我是金融估值与投研智能体。选择标的后可按行业框架做深度估值、财报排雷与杜邦拆解、What-if 情景试算、盈利预测预期差对照与买方投委会质询。所有数值均由后端确定性工具核验。";
 
 /** 历史列表项（一个标的对应一条连续会话） */
 interface HistoryItem {
@@ -50,7 +51,7 @@ function previewText(content: string): string {
 
 /** 绑定标的后统一标准开场语（所有标的一致） */
 function buildBindMessage(name: string, ticker: string): string {
-  return `正在研究 ${name}（${ticker}）。你可以问「经营现金流能覆盖净利润吗？」或「同行的估值和这家公司差多少？」`;
+  return `正在研究 ${name}（${ticker}）。可切换下方研究模式，或直接提问财务质量、估值预期差、情景试算与多空质询。`;
 }
 
 interface CompanyOption {
@@ -79,6 +80,7 @@ export default function StockAgent({ stock }: { stock?: CompanyOption; onAsk?: (
 
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [companyId, setCompanyId] = useState<string | undefined>(stock?.id);
+  const [mode, setMode] = useState<AgentMode>("general");
   const [messages, setMessages] = useState<ChatMsg[]>([{ role: "assistant", content: DEFAULT_WELCOME }]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -267,8 +269,8 @@ export default function StockAgent({ stock }: { stock?: CompanyOption; onAsk?: (
     bottomRef.current?.scrollIntoView({ block: "end" });
   }, [messages, sending]);
 
-  const handleSend = async () => {
-    const text = input.trim();
+  const handleSend = async (overrideText?: string) => {
+    const text = (overrideText ?? input).trim();
     if (!text || sendController.current) return;
     if (!companyId) {
       message.warning("请先选择标的");
@@ -279,7 +281,7 @@ export default function StockAgent({ stock }: { stock?: CompanyOption; onAsk?: (
     sendController.current = controller;
     const history = [...messages, { role: "user" as const, content: text }];
     setMessages(history);
-    setInput("");
+    if (!overrideText) setInput("");
     setSending(true);
     try {
       const apiMsgs = history.slice(-20).map((m) => ({ role: m.role, content: m.content }));
@@ -287,7 +289,7 @@ export default function StockAgent({ stock }: { stock?: CompanyOption; onAsk?: (
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]),
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyId, messages: apiMsgs }),
+        body: JSON.stringify({ companyId, mode, messages: apiMsgs }),
       });
       if (!res.ok || !res.body) throw new Error("Agent request failed");
 
@@ -538,13 +540,47 @@ export default function StockAgent({ stock }: { stock?: CompanyOption; onAsk?: (
         </div>
 
         <div className={styles.composerArea}>
+          <div className={styles.modeBar} role="radiogroup" aria-label="金融研究模式">
+            {AGENT_MODES.map((m) => {
+              const meta = AGENT_MODE_META[m];
+              const selected = mode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  title={meta.description}
+                  className={`${styles.modeChip}${selected ? ` ${styles.modeChipActive}` : ""}`}
+                  disabled={sending}
+                  onClick={() => setMode(m)}
+                >
+                  {meta.label}
+                </button>
+              );
+            })}
+          </div>
+          {companyId && !sending && (
+            <div className={styles.quickPrompts} aria-label="快捷金融提问">
+              {AGENT_MODE_META[mode].quickPrompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  className={styles.quickPromptChip}
+                  onClick={() => void handleSend(prompt)}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          )}
           <div className={styles.composer}>
             <Input.TextArea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 companyId
-                  ? "例如：审视我的 g1、ke 假设，或拉取近 30 天公告并分析预期差。"
+                  ? `${AGENT_MODE_META[mode].label}：${AGENT_MODE_META[mode].description}`
                   : "请先选择研究标的"
               }
               aria-label="发送给智能体的消息"
@@ -553,7 +589,7 @@ export default function StockAgent({ stock }: { stock?: CompanyOption; onAsk?: (
               onPressEnter={(e) => {
                 if (!e.shiftKey) {
                   e.preventDefault();
-                  handleSend();
+                  void handleSend();
                 }
               }}
             />
@@ -568,7 +604,7 @@ export default function StockAgent({ stock }: { stock?: CompanyOption; onAsk?: (
                   type="primary"
                   icon={<SendOutlined />}
                   disabled={!companyId || !input.trim()}
-                  onClick={handleSend}
+                  onClick={() => void handleSend()}
                 >
                   发送
                 </Button>
