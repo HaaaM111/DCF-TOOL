@@ -4,6 +4,24 @@
 
 ---
 
+## 2027-01-02 — 金融投研智能体全面升级（专业工具层、分行业框架与防误伤 Grounding）
+
+- **类型**：`feat` / `refactor` / `fix`
+- **变更内容**：
+  - **新增金融投研核心引擎与工具层**：新增 `src/lib/agent/financial-framework.ts` 与 `src/lib/agent/modes.ts`，在 `src/lib/agent/tools.ts` 中新增 5 个确定性金融研究工具：`financial_diagnostics`（盈利能力、现金转化率、负债安全边际与会计排雷体检）、`industry_quality_and_statements`（沪深 A 股历史三表、三因素杜邦拆解与细分行业质量分）、`forecast_and_consensus`（已保存三表盈利预测与券商一致预期差）、`committee_brief`（脱敏投委会多空研究纪要）以及 `what_if_valuation`（经营估值与简化 DCF 双轨无副作用情景试算）。
+  - **分行业分析框架与买方研究模式**：在 `src/lib/agent/roles.ts`、`src/lib/agent/schemas.ts` 与 `src/lib/agent/route-handler.ts` 中按标的实际行业自动匹配 6 类买方行业框架（银行、非银金融、周期制造、消费医药、科技高端制造、通用非金融），支持 5 种研究模式（综合投研 / 深度估值 / 财报排雷 / 公告预期差 / 投委会辩论），并将 `analystSchema` 扩展至经营估值与财务质量字段，公告上下文同时包含已分析的预期差信号。
+  - **优化防幻觉 Grounding 规则**：更新 `src/lib/agent/grounding.ts`，保留对所有未核验裸数字的 `［数值待核验］` 拦截，同时放行标准金融标识（`Q1`–`Q4`、`E0`–`E3`、`g1`–`g3`、`P5`–`P95`、`10Y`、`沪深300` 等与列表序号）避免误伤，并新增 `|pp` 百分点数格式化与完整字段路径校验。
+  - **升级智能体前端交互**：在 `src/app/(terminal)/agent/panel.tsx` 与 `src/app/(terminal)/agent/agent.module.css` 中新增金融研究模式切换栏与按模式联动的快捷金融提问入口。
+  - **补齐自动化单测**：新增 `tests/financial-agent.test.ts`，覆盖行业框架映射、财务排雷诊断、历史三表杜邦拆解、双轨 What-if 情景试算、防误伤 Grounding 及 Schema/Prompt 校验。
+- **涉及文件**：`src/lib/agent/modes.ts`、`src/lib/agent/financial-framework.ts`、`src/lib/agent/schemas.ts`、`src/lib/agent/roles.ts`、`src/lib/agent/grounding.ts`、`src/lib/agent/tools.ts`、`src/lib/agent/route-handler.ts`、`src/app/(terminal)/agent/panel.tsx`、`src/app/(terminal)/agent/agent.module.css`、`tests/financial-agent.test.ts`、`changes.md`
+- **验证情况**：
+  - `npm run lint`：通过（0 错误、0 警告）
+  - `npx tsc --noEmit`：通过（0 错误）
+  - `npm test`：通过（209/209 用例全部通过）
+  - `npm run build`：通过（Webpack 生产构建、TypeScript 检查与 27 个页面/路由产物均正常）
+
+---
+
 ## 2027-01-01 — 添加 MIT License 并标注版权归属 `18321771590`
 
 - **类型**：`chore`

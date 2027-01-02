@@ -233,8 +233,60 @@
 
 .composerArea {
   flex: 0 0 auto;
-  padding: 12px clamp(20px, 5vw, 72px) 18px;
+  padding: 10px clamp(20px, 5vw, 72px) 18px;
   background: var(--canvas);
+}
+
+.modeBar,
+.quickPrompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: min(100%, 760px);
+  margin: 0 auto 8px;
+}
+
+.modeChip {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.modeChip:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.modeChipActive {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.quickPromptChip {
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.quickPromptChip:hover {
+  border-color: var(--brand);
+  color: var(--ink);
 }
 
 .composer {
